@@ -1835,6 +1835,21 @@ async function skillPortal(bot, state = null, target = null) {
   return castObsidianAtLavaPool(bot, state);
 }
 
+/**
+ * Return the set of "x,y,z" coordinate keys belonging to a detected portal frame
+ * @param {{ base: Vec3, axis: string }|null} frame Detected portal frame candidate
+ * @returns {Set<string>} Set of block coordinate keys in the frame
+ */
+function getPortalFrameBlockKeys(frame) {
+  const keys = new Set();
+  if (!frame?.base) return keys;
+  for (const step of PORTAL_BUILD_STEPS) {
+    const pos = frame.base.plus(orientOffset(step.offset, frame.axis || 'x'));
+    keys.add(`${Math.floor(pos.x)},${Math.floor(pos.y)},${Math.floor(pos.z)}`);
+  }
+  return keys;
+}
+
 module.exports = {
   skillPortal,
   returnToOverworld,
@@ -1846,6 +1861,7 @@ module.exports = {
   findPlacementReference,
   hasCompletePortalFrame,
   findPortalFrameCandidate,
+  getPortalFrameBlockKeys,
   orientOffset,
   findBestLavaPool,
   findCastOriginNearLava,

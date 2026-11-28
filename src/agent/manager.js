@@ -5,7 +5,7 @@ const { scanNearbyEntities, checkTerrainSituation, isBadBlock } = require('../pe
 const { askOllama } = require('./ollama');
 const { defaultProcedureMemory, defaultActionRegistry } = require('../actions/dispatcher');
 const { getMcData, getBlockNamesForTarget } = require('../minecraft/wikiData');
-const { countScaffoldBlocks, findPortalFrameCandidate } = require('../actions/behaviors/world/portal');
+const { countScaffoldBlocks, findPortalFrameCandidate, getPortalFrameBlockKeys } = require('../actions/behaviors/world/portal');
 const { resolveGoalPlan } = require('../minecraft/knowledge');
 const { evaluateObjectiveCoverage, ObjectiveGenerationTracker } = require('../procedures/matcher');
 const { generateProcedure } = require('../procedures/generator');
@@ -988,20 +988,31 @@ function tryAssignPortalOrNetherGoal(bot) {
   const obsidianCount = invUtils.countItem(bot, 'obsidian');
   const obsidianId = bot.registry?.blocksByName?.obsidian?.id;
   const existingFrame = typeof bot.findBlock === 'function' ? findPortalFrameCandidate(bot, 48) : null;
+  const frameHasEnoughObsidian = Boolean(existingFrame && (existingFrame.isComplete || (existingFrame.presentCount + obsidianCount) >= 10));
   if (
     hasDiamondTierPick &&
     obsidianCount < 10 &&
     obsidianId &&
     typeof bot.findBlock === 'function' &&
-    !existingFrame?.isComplete &&
+    !frameHasEnoughObsidian &&
     !isActionBlocked(state, 'mine', 'obsidian', Date.now(), bot)
   ) {
+    // Never dismantle blocks that already belong to a detected Nether portal frame
+    const frameKeys = getPortalFrameBlockKeys(existingFrame);
     const nearbyObsidian = bot.findBlock({
-      matching: (b) => b?.type === obsidianId && (!b.position || !isBadBlock(b.position)),
+      matching: (b) => {
+        if (b?.type !== obsidianId) return false;
+        if (b.position && isBadBlock(b.position)) return false;
+        if (b.position && frameKeys.has(`${Math.floor(b.position.x)},${Math.floor(b.position.y)},${Math.floor(b.position.z)}`)) {
+          return false;
+        }
+        return true;
+      },
       maxDistance: 30
     });
     if (nearbyObsidian) {
-      const qty = Math.min(3, 10 - obsidianCount);
+      const needed = existingFrame ? Math.max(1, existingFrame.missingCount - obsidianCount) : (10 - obsidianCount);
+      const qty = Math.min(3, needed);
       return assignManagerSubGoal(
         'mine',
         'obsidian',
