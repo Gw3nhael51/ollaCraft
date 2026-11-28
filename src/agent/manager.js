@@ -987,11 +987,13 @@ function tryAssignPortalOrNetherGoal(bot) {
   const hasDiamondTierPick = invUtils.countItem(bot, 'diamond_pickaxe') > 0 || invUtils.countItem(bot, 'netherite_pickaxe') > 0;
   const obsidianCount = invUtils.countItem(bot, 'obsidian');
   const obsidianId = bot.registry?.blocksByName?.obsidian?.id;
+  const existingFrame = typeof bot.findBlock === 'function' ? findPortalFrameCandidate(bot, 48) : null;
   if (
     hasDiamondTierPick &&
     obsidianCount < 10 &&
     obsidianId &&
     typeof bot.findBlock === 'function' &&
+    !existingFrame?.isComplete &&
     !isActionBlocked(state, 'mine', 'obsidian', Date.now(), bot)
   ) {
     const nearbyObsidian = bot.findBlock({

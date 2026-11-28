@@ -1911,3 +1911,72 @@ test('tryAssignPortalOrNetherGoal enters an active portal before diamond pickaxe
     Object.assign(state, prev);
   }
 });
+
+test('tryAssignPortalOrNetherGoal ignites a complete unlit portal frame instead of mining its obsidian', () => {
+  const { Vec3 } = require('vec3');
+  const state = require('../src/core/state');
+  const { tryAssignPortalOrNetherGoal } = require('../src/agent/manager');
+
+  const prev = {
+    currentObjective: state.currentObjective,
+    lastActionResult: state.lastActionResult,
+    managerDirective: state.managerDirective,
+    managerSubGoal: state.managerSubGoal,
+    recovery: state.recovery,
+    waypoints: state.waypoints,
+    useDiamondPortalFallback: state.useDiamondPortalFallback,
+    registeredPortalCoords: state.registeredPortalCoords
+  };
+
+  try {
+    const obsidianId = mcData.blocksByName.obsidian.id;
+    const base = new Vec3(4, 54, 115);
+    const frameCoords = [
+      new Vec3(0, 0, 0), new Vec3(1, 0, 0),
+      new Vec3(-1, 1, 0), new Vec3(-1, 2, 0), new Vec3(-1, 3, 0),
+      new Vec3(2, 1, 0), new Vec3(2, 2, 0), new Vec3(2, 3, 0),
+      new Vec3(0, 4, 0), new Vec3(1, 4, 0)
+    ].map(off => base.plus(off));
+
+    const bot = {
+      registry: mcData,
+      health: 20,
+      food: 20,
+      game: { dimension: 'minecraft:overworld' },
+      entity: { position: new Vec3(4, 55, 117), isInWater: false },
+      entities: {},
+      inventory: {
+        items: () => [
+          { name: 'diamond_pickaxe', count: 1 },
+          { name: 'flint_and_steel', count: 1 },
+          { name: 'water_bucket', count: 1 }
+        ]
+      },
+      blockAt: (pos) => (
+        frameCoords.some(p => p.equals(pos))
+          ? { name: 'obsidian', type: obsidianId, position: pos }
+          : { name: 'air', type: 0, position: pos }
+      ),
+      findBlocks: ({ matching }) => (matching === obsidianId ? frameCoords : []),
+      findBlock: ({ matching }) => {
+        if (typeof matching === 'function' && matching({ name: 'obsidian', type: obsidianId, position: frameCoords[0] })) {
+          return { name: 'obsidian', type: obsidianId, position: frameCoords[0] };
+        }
+        return null;
+      }
+    };
+
+    state.currentObjective = 'nether_portal';
+    state.useDiamondPortalFallback = false;
+    state.registeredPortalCoords = null;
+    state.recovery = null;
+    state.lastActionResult = null;
+    state.waypoints = {};
+
+    assert.equal(tryAssignPortalOrNetherGoal(bot), true);
+    assert.equal(state.managerSubGoal.action, 'portal');
+    assert.equal(state.managerSubGoal.target, 'none');
+  } finally {
+    Object.assign(state, prev);
+  }
+});
