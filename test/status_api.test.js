@@ -68,11 +68,12 @@ test('snapshot reports position, inventory, objective and the ordered quest chai
   assert.deepEqual(snap.position, { x: 10, y: 64, z: -6 });
   assert.equal(snap.inventory.oak_log, 4);
   assert.equal(snap.inventory_slots.length, 36);
-  assert.deepEqual(snap.inventory_slots[0], { name: 'wooden_pickaxe', count: 1 });
+  assert.deepEqual(snap.inventory_slots[0], { name: 'wooden_pickaxe', count: 1, durability: { used: 0, max: 59 } });
   assert.deepEqual(snap.inventory_slots[1], { name: 'oak_log', count: 4 });
+  assert.equal(snap.inventory_slots[1].durability, undefined);
   assert.equal(snap.inventory_slots[35], null);
-  assert.deepEqual(snap.equipment.head, { name: 'iron_helmet', count: 1 });
-  assert.deepEqual(snap.equipment.offhand, { name: 'shield', count: 1 });
+  assert.deepEqual(snap.equipment.head, { name: 'iron_helmet', count: 1, durability: { used: 0, max: 165 } });
+  assert.deepEqual(snap.equipment.offhand, { name: 'shield', count: 1, durability: { used: 0, max: 336 } });
   assert.equal(snap.equipment.chest, null);
   assert.equal(snap.objective.id, 'cobblestone');
   assert.equal(snap.objective.sub_goal, null);

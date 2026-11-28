@@ -60,16 +60,33 @@ function buildInventory(bot) {
 }
 
 /**
+ * Describe an item stack for the API, with its durability when it is a tool or a piece of armor
+ * @param {object} bot Mineflayer bot instance
+ * @param {object|null|undefined} item Item of an inventory slot
+ * @returns {{ name: string, count: number, durability?: { used: number, max: number } }|null} Stack, null when the slot is empty
+ */
+function describeItem(bot, item) {
+  if (!item) return null;
+  const stack = { name: item.name, count: item.count };
+  const max = bot?.registry?.itemsByName?.[item.name]?.maxDurability;
+  if (Number.isFinite(max) && max > 0) {
+    // An undamaged item has no damage tag: it has used nothing
+    const used = Number.isFinite(item.durabilityUsed) ? item.durabilityUsed : 0;
+    stack.durability = { used, max };
+  }
+  return stack;
+}
+
+/**
  * List the 36 slots of the player inventory in display order: the 3 rows of 9 (slots 9-35), then the hotbar (36-44)
  * @param {object} bot Mineflayer bot instance
- * @returns {Array<{ name: string, count: number }|null>} 36 entries, null for an empty slot
+ * @returns {Array<object|null>} 36 entries, null for an empty slot
  */
 function buildInventorySlots(bot) {
   const slots = bot?.inventory?.slots || [];
   const result = [];
   for (let index = 9; index <= 44; index += 1) {
-    const item = slots[index];
-    result.push(item ? { name: item.name, count: item.count } : null);
+    result.push(describeItem(bot, slots[index]));
   }
   return result;
 }
@@ -81,7 +98,7 @@ function buildInventorySlots(bot) {
  */
 function buildEquipment(bot) {
   const slots = bot?.inventory?.slots || [];
-  const at = (index) => (slots[index] ? { name: slots[index].name, count: slots[index].count } : null);
+  const at = (index) => describeItem(bot, slots[index]);
   // Slots of the player inventory window: 5 head, 6 chest, 7 legs, 8 feet, 45 off hand
   return { head: at(5), chest: at(6), legs: at(7), feet: at(8), offhand: at(45) };
 }
