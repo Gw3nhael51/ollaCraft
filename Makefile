@@ -1,4 +1,4 @@
-.PHONY: run logs bot bot-logs bot-stop stop issue test
+.PHONY: run logs bot bot-logs bot-stop stop issue test plugin
 run:
 	docker compose up -d
 logs:
@@ -23,3 +23,7 @@ issue:
 
 test:
 	node --test test/bot.test.js
+
+# Build the Paper server plugin inside a Gradle container
+plugin:
+	docker run --rm -v "$(CURDIR)/plugin/ollacraft-spectator:/workspace" -v ollacraft-gradle-cache:/home/gradle/.gradle -w /workspace gradle:8.8-jdk17 gradle build --no-daemon

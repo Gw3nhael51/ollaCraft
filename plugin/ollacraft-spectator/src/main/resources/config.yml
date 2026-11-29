@@ -1,0 +1,7 @@
+# Connection settings for the OllaCraft bot status API
+bot-name: "Ollama"
+api-url: "http://100.116.13.102:3100/status"
+api-key: ""
+poll-interval-ticks: 20
+auto-follow-on-join: true
+auto-hud-on-join: true

@@ -27,6 +27,10 @@ node_modules/
 # Persisted runtime data
 data/
 
+# Gradle build artifacts for the Paper plugin
+plugin/ollacraft-spectator/.gradle/
+plugin/ollacraft-spectator/build/
+
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json
