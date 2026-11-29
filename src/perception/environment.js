@@ -5,9 +5,9 @@ const BAD_BLOCK_TTL_MS = 120000;
 const badBlocksRegistry = new Map();
 
 /**
- * Marquer une position de bloc comme temporairement inaccessible
- * @param {object} pos Coordonnées du bloc
- * @param {number} [ttlMs=BAD_BLOCK_TTL_MS] Durée d'expiration en millisecondes
+ * Mark a block position as temporarily unreachable
+ * @param {object} pos Block coordinates
+ * @param {number} [ttlMs=BAD_BLOCK_TTL_MS] Expiration duration in milliseconds
  */
 function markBadBlock(pos, ttlMs = BAD_BLOCK_TTL_MS) {
   if (!pos) return;
@@ -16,10 +16,10 @@ function markBadBlock(pos, ttlMs = BAD_BLOCK_TTL_MS) {
 }
 
 /**
- * Vérifier si une position de bloc est actuellement dans la liste noire temporaire
- * @param {object} pos Coordonnées du bloc
- * @param {number} [now=Date.now()] Horodatage de référence
- * @returns {boolean} Vrai si le bloc est encore bloqué
+ * Check whether a block position is currently in the temporary blacklist
+ * @param {object} pos Block coordinates
+ * @param {number} [now=Date.now()] Reference timestamp
+ * @returns {boolean} True if the block is still blacklisted
  */
 function isBadBlock(pos, now = Date.now()) {
   if (!pos) return false;
@@ -34,7 +34,7 @@ function isBadBlock(pos, now = Date.now()) {
 }
 
 /**
- * Réinitialiser la liste noire temporaire des blocs (ex: après réapparition)
+ * Clear the temporary bad-block blacklist (e.g. after respawn)
  */
 function clearBadBlocks() {
   badBlocksRegistry.clear();
@@ -220,7 +220,7 @@ function scanEnvironment(bot, radius, oreRadius = 16) {
 /**
  * Analyze immediate obstacles around the bot to detect whether it is trapped in a hole
  * @param {object} bot Mineflayer bot instance
- * @returns {string} Description textuelle de la situation du terrain
+ * @returns {string} Textual description of the terrain situation
  */
 function checkTerrainSituation(bot) {
   const pos = bot.entity.position.floored();
@@ -337,7 +337,7 @@ function estimateSurfaceY(bot) {
  * Count living entities (passive and hostile mobs) close to the bot
  * @param {object} bot Mineflayer bot instance
  * @param {number} radius Detection radius in blocks
- * @returns {Record<string, number>} Dictionnaire des noms d'entités et quantités
+ * @returns {Record<string, number>} Map of entity names and counts
  */
 function scanNearbyEntities(bot, radius = 20) {
   const entities = {};
@@ -357,7 +357,7 @@ function scanNearbyEntities(bot, radius = 20) {
 /**
  * Return current biome name of the bot position
  * @param {object} bot Mineflayer bot instance
- * @returns {string} Nom du biome ou 'plains' par défaut
+ * @returns {string} Biome name or 'plains' by default
  */
 function getCurrentBiome(bot) {
   const block = bot.blockAt(bot.entity.position);
@@ -381,8 +381,8 @@ const ADJACENT_OFFSETS = [
 /**
  * Verify if a given block has at least one face exposed to air and free of lava
  * @param {object} bot Mineflayer bot instance
- * @param {object} block Bloc à inspecter
- * @returns {boolean} True si le bloc est directement exposé à l'air
+ * @param {object} block Block to inspect
+ * @returns {boolean} True if the block is directly exposed to air
  */
 function isBlockExposedToAir(bot, block) {
   if (!block?.position) return false;
@@ -406,7 +406,7 @@ function isBlockExposedToAir(bot, block) {
  * Scan valuable ores exposed to air inside nearby cavities around the bot
  * @param {object} bot Mineflayer bot instance
  * @param {number} radius Detection radius in blocks
- * @returns {Record<string, number>} Dictionnaire des minerais exposés et leurs quantités
+ * @returns {Record<string, number>} Map of exposed ore names and counts
  */
 function scanExposedOres(bot, radius = 16) {
   return scanEnvironment(bot, radius, radius).exposedOres;

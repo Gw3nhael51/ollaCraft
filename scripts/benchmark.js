@@ -10,9 +10,9 @@ const { selectProcedureForObjective } = require('../src/agent/manager');
 const { scanEnvironment } = require('../src/perception/environment');
 
 /**
- * Construire un bot Mineflayer simulé léger pour le benchmark
- * @param {object} [opts={}] Options d'état initial
- * @returns {object} Bot simulé
+ * Build a lightweight simulated Mineflayer bot for benchmarking
+ * @param {object} [opts={}] Initial state options
+ * @returns {object} Simulated bot instance
  */
 function createBenchBot(opts = {}) {
   const inventoryItems = [...(opts.items || [])];
@@ -86,11 +86,11 @@ function createBenchBot(opts = {}) {
 }
 
 /**
- * Exécuter une itération unitaire du benchmark d'exécution supervisée et d'évaluation
- * @param {object} sampleProcedure Procédure de référence
- * @param {object} registry Registre d'actions
- * @param {number} index Index de l'itération
- * @returns {Promise<boolean>} Vrai si une fausse réussite a été interceptée
+ * Run a single supervised execution and evaluation benchmark iteration
+ * @param {object} sampleProcedure Reference procedure
+ * @param {object} registry Action registry
+ * @param {number} index Iteration index
+ * @returns {Promise<boolean>} True if a false success was intercepted
  */
 async function runSingleExecutionIteration(sampleProcedure, registry, index) {
   const isHallucinatedRun = index % 2 === 1;
@@ -113,13 +113,13 @@ async function runSingleExecutionIteration(sampleProcedure, registry, index) {
 }
 
 /**
- * Exécuter séquentiellement les itérations du benchmark de cycle de vie procédural
- * @param {ProcedureMemory} memory Instance de mémoire procédurale
- * @param {object} sampleProcedure Procédure de référence
- * @param {object} registry Registre d'actions
- * @param {number} index Index courant
- * @param {number} total Nombre total d'itérations
- * @returns {Promise<void>} Promesse résolue à la fin de la séquence
+ * Sequentially execute procedural lifecycle benchmark iterations
+ * @param {ProcedureMemory} memory Procedure memory instance
+ * @param {object} sampleProcedure Reference procedure
+ * @param {object} registry Action registry
+ * @param {number} index Current iteration index
+ * @param {number} total Total iteration count
+ * @returns {Promise<void>} Promise resolved once the sequence completes
  */
 async function runLifecycleSequence(memory, sampleProcedure, registry, index, total) {
   if (index >= total) return;
@@ -137,8 +137,8 @@ async function runLifecycleSequence(memory, sampleProcedure, registry, index, to
 }
 
 /**
- * Exécuter la suite complète de benchmarks d'OllaCraft et afficher un rapport structuré
- * @returns {Promise<void>} Promesse résolue après l'affichage du rapport
+ * Run the full OllaCraft benchmark suite and print a structured report
+ * @returns {Promise<void>} Promise resolved after printing the report
  */
 async function runBenchmarks() {
   const registry = createDefaultRegistry();

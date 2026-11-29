@@ -18,9 +18,9 @@ const STATUS_WEIGHTS = Object.freeze({
 });
 
 /**
- * Normaliser une chaîne brute en identifiant conforme au schéma DSL
- * @param {string} rawId Identifiant brut proposé
- * @returns {string} Identifiant normalisé valide
+ * Normalize a raw string into an identifier matching the DSL schema
+ * @param {string} rawId Proposed raw identifier
+ * @returns {string} Valid normalized identifier
  */
 function sanitizeProcedureId(rawId) {
   let cleaned = String(rawId || 'experimental_proc')
@@ -35,10 +35,10 @@ function sanitizeProcedureId(rawId) {
 }
 
 /**
- * Générer un identifiant de procédure unique garanti sans collision avec un ensemble d'identifiants existants
- * @param {string} baseId Identifiant de base souhaité
- * @param {Set<string>|Array<string>} [existingIds=[]] Identifiants déjà occupés
- * @returns {string} Identifiant unique conforme à IDENTIFIER_REGEX
+ * Generate a unique procedure identifier guaranteed not to collide with existing IDs
+ * @param {string} baseId Desired base identifier
+ * @param {Set<string>|Array<string>} [existingIds=[]] Already occupied identifiers
+ * @returns {string} Unique identifier matching IDENTIFIER_REGEX
  */
 function generateUniqueProcedureId(baseId, existingIds = []) {
   const taken = existingIds instanceof Set ? existingIds : new Set(existingIds);
@@ -64,11 +64,11 @@ function generateUniqueProcedureId(baseId, existingIds = []) {
 }
 
 /**
- * Mettre à jour les statistiques d'exécution d'une procédure et gérer sa promotion ou rétrogradation
- * @param {object} procedure Objet procédure à mettre à jour
- * @param {boolean|object} successOrEvaluation Indicateur booléen ou rapport complet de l'Evaluator
- * @param {object} [options={}] Options de trace et de politique de cycle de vie
- * @returns {object} Procédure mise à jour avec ses nouvelles métadonnées et son statut
+ * Update procedure execution statistics and handle promotion or deprecation transitions
+ * @param {object} procedure Procedure object to update
+ * @param {boolean|object} successOrEvaluation Boolean flag or full Evaluator report
+ * @param {object} [options={}] Trace and lifecycle policy options
+ * @returns {object} Updated procedure with refreshed metadata and status
  */
 function updateProcedureStats(procedure, successOrEvaluation, options = {}) {
   if (!procedure || typeof procedure !== 'object') {
@@ -90,7 +90,7 @@ function updateProcedureStats(procedure, successOrEvaluation, options = {}) {
 
   let nextStatus = procedure.status || 'experimental';
 
-  // Interdire : Empêcher toute promotion vers validated via un simple booléen
+  // Prevent promotion to validated based solely on a raw boolean flag
   if (nextStatus === 'validated' && executionCount >= 5 && confidenceScore < 0.5) {
     nextStatus = 'deprecated';
   }
@@ -110,10 +110,10 @@ function updateProcedureStats(procedure, successOrEvaluation, options = {}) {
 }
 
 /**
- * Comparer deux procédures candidates selon leur statut, confiance et nombre d'exécutions
- * @param {object} a Première procédure
- * @param {object} b Seconde procédure
- * @returns {number} Ordre de tri
+ * Compare two candidate procedures by status, confidence, and execution count
+ * @param {object} a First procedure
+ * @param {object} b Second procedure
+ * @returns {number} Sort comparator value
  */
 function compareProcedureCandidates(a, b) {
   const weightA = STATUS_WEIGHTS[a.status] ?? 1;
@@ -128,13 +128,13 @@ function compareProcedureCandidates(a, b) {
 }
 
 /**
- * Filtrer et classer les procédures selon leurs tags, leur statut et leur score de confiance
- * @param {Array<object>} procedures Collection de procédures candidates
- * @param {object} [criteria={}] Critères de sélection
- * @param {string[]} [criteria.tags=[]] Tags requis
- * @param {string} [criteria.status] Filtre de statut optionnel
- * @param {number} [criteria.minConfidence=0] Seuil minimal de confiance
- * @returns {object|null} Meilleure procédure correspondante ou null
+ * Filter and rank procedures by tags, status, and confidence threshold
+ * @param {Array<object>} procedures Collection of candidate procedures
+ * @param {object} [criteria={}] Selection criteria
+ * @param {string[]} [criteria.tags=[]] Required tags
+ * @param {string} [criteria.status] Optional status filter
+ * @param {number} [criteria.minConfidence=0] Minimum confidence threshold
+ * @returns {object|null} Best matching procedure or null
  */
 function selectBestProcedure(procedures, criteria = {}) {
   if (!Array.isArray(procedures) || procedures.length === 0) {
@@ -158,12 +158,12 @@ function selectBestProcedure(procedures, criteria = {}) {
 }
 
 /**
- * Collecter les identifiants existants sur disque et vérifier les collisions avec une procédure validée
- * @param {string|null} targetStorageDir Répertoire de stockage sur disque
- * @param {object} candidateProcedure Procédure candidate
- * @param {Set<string>} existingIds Ensemble des identifiants en mémoire à enrichir
- * @param {boolean} rejectOnValidatedCollision Interdire la collision avec une procédure validée
- * @returns {Promise<object|null>} Résultat d'erreur en cas de collision interdite ou null
+ * Collect existing identifiers on disk and check for collisions against a validated procedure
+ * @param {string|null} targetStorageDir On-disk storage directory
+ * @param {object} candidateProcedure Candidate procedure
+ * @param {Set<string>} existingIds Set of in-memory identifiers to enrich
+ * @param {boolean} rejectOnValidatedCollision Reject collisions with a validated procedure
+ * @returns {Promise<object|null>} Error result on forbidden collision or null
  */
 async function collectDiskIdsAndCheckCollision(targetStorageDir, candidateProcedure, existingIds, rejectOnValidatedCollision) {
   if (!targetStorageDir) return null;
@@ -194,11 +194,11 @@ async function collectDiskIdsAndCheckCollision(targetStorageDir, candidateProced
 }
 
 /**
- * Calculer la version et la lignée d'une procédure expérimentale candidate
- * @param {object} candidateProcedure Procédure candidate
- * @param {object|null} parentProcedure Procédure parente éventuelle
- * @param {string} uniqueId Identifiant unique attribué
- * @returns {{ resolvedVersion: number, rootId: string, parentId: string|null, lineage: string[] }} Métadonnées de lignée
+ * Compute version and lineage metadata for a candidate experimental procedure
+ * @param {object} candidateProcedure Candidate procedure
+ * @param {object|null} parentProcedure Optional parent procedure
+ * @param {string} uniqueId Assigned unique identifier
+ * @returns {{ resolvedVersion: number, rootId: string, parentId: string|null, lineage: string[] }} Lineage metadata
  */
 function resolveCandidateLineage(candidateProcedure, parentProcedure, uniqueId) {
   const baseMetadata = candidateProcedure.metadata || {};
@@ -227,13 +227,13 @@ function resolveCandidateLineage(candidateProcedure, parentProcedure, uniqueId) 
 }
 
 /**
- * Construire l'objet procédure expérimental finalisé avec ses métadonnées initialisées
- * @param {object} preparedProcedure Procédure validée avec identifiant et version
- * @param {object} lineageInfo Informations de lignée calculées
- * @param {object|null} parentProcedure Procédure parente éventuelle
- * @param {object} validation Résultat de la validation sémantique
- * @param {object} options Options d'enregistrement
- * @returns {object} Procédure prête à être stockée et enregistrée
+ * Build the finalized experimental procedure object with initialized metadata
+ * @param {object} preparedProcedure Validated procedure with ID and version
+ * @param {object} lineageInfo Computed lineage metadata
+ * @param {object|null} parentProcedure Optional parent procedure
+ * @param {object} validation Semantic validation result
+ * @param {object} options Registration options
+ * @returns {object} Procedure ready for storage and registration
  */
 function buildFinalExperimentalProcedure(preparedProcedure, lineageInfo, parentProcedure, validation, options) {
   const now = new Date().toISOString();
@@ -270,16 +270,16 @@ function buildFinalExperimentalProcedure(preparedProcedure, lineageInfo, parentP
 }
 
 /**
- * Valider, attribuer un identifiant unique, enregistrer en mémoire et persister une procédure expérimentale
- * @param {ProcedureMemory} memory Instance de ProcedureMemory cible
- * @param {object} candidateProcedure Procédure candidate générée
- * @param {object} [options={}] Options d'enregistrement sécurisé
- * @param {object} [options.registry=null] ActionRegistry utilisé pour la validation sémantique
- * @param {string} [options.storageDir=null] Répertoire de persistance sur disque
- * @param {object} [options.generationMetadata=null] Métadonnées issues du générateur
- * @param {object} [options.validationOptions={}] Options supplémentaires pour validateProcedure
- * @param {boolean} [options.rejectOnValidatedCollision=false] Rejeter au lieu de renommer si l'ID appartient à une procédure validée
- * @returns {Promise<{ success: boolean, reason: string, data: object|null, error: string|null }>} Résultat de l'enregistrement
+ * Validate, assign a unique ID, register in memory, and persist an experimental procedure
+ * @param {ProcedureMemory} memory Target ProcedureMemory instance
+ * @param {object} candidateProcedure Generated candidate procedure
+ * @param {object} [options={}] Safe registration options
+ * @param {object} [options.registry=null] ActionRegistry used for semantic validation
+ * @param {string} [options.storageDir=null] On-disk persistence directory
+ * @param {object} [options.generationMetadata=null] Generator metadata
+ * @param {object} [options.validationOptions={}] Additional validateProcedure options
+ * @param {boolean} [options.rejectOnValidatedCollision=false] Reject instead of renaming if ID belongs to a validated procedure
+ * @returns {Promise<{ success: boolean, reason: string, data: object|null, error: string|null }>} Registration result
  */
 async function registerExperimentalProcedure(memory, candidateProcedure, options = {}) {
   if (!memory || typeof memory.get !== 'function') {
@@ -381,13 +381,13 @@ async function registerExperimentalProcedure(memory, candidateProcedure, options
 }
 
 /**
- * Registre en mémoire et gestionnaire de cycle de vie des procédures autonomes
+ * In-memory registry and lifecycle manager for autonomous procedures
  */
 class ProcedureMemory {
   /**
-   * Initialiser le gestionnaire de mémoire procédurale
-   * @param {object} [options={}] Options de configuration
-   * @param {string} [options.storageDir=null] Répertoire optionnel pour la persistance sur disque
+   * Initialize the procedural memory manager
+   * @param {object} [options={}] Configuration options
+   * @param {string} [options.storageDir=null] Optional directory for on-disk persistence
    */
   constructor(options = {}) {
     this.storageDir = options.storageDir || null;
@@ -395,10 +395,10 @@ class ProcedureMemory {
   }
 
   /**
-   * Enregistrer une procédure en mémoire tout en protégeant les procédures validées contre l'écrasement expérimental
-   * @param {object} procedure Objet procédure à enregistrer
-   * @param {object} [options={}] Options d'enregistrement
-   * @param {boolean} [options.allowOverwriteValidated=false] Autoriser explicitement le remplacement d'une procédure validée
+   * Register a procedure in memory while protecting validated procedures against experimental overwrites
+   * @param {object} procedure Procedure object to register
+   * @param {object} [options={}] Registration options
+   * @param {boolean} [options.allowOverwriteValidated=false] Explicitly allow replacing a validated procedure
    */
   register(procedure, options = {}) {
     if (!procedure?.id) {
@@ -418,21 +418,21 @@ class ProcedureMemory {
   }
 
   /**
-   * Enregistrer de manière sécurisée une nouvelle procédure générée avec statut expérimental et persistance
-   * @param {object} candidateProcedure Procédure candidate
-   * @param {object} [options={}] Options de validation et de stockage
-   * @returns {Promise<{ success: boolean, reason: string, data: object|null, error: string|null }>} Résultat de l'enregistrement
+   * Safely validate, register, and persist a newly generated procedure as experimental
+   * @param {object} candidateProcedure Candidate procedure
+   * @param {object} [options={}] Validation and storage options
+   * @returns {Promise<{ success: boolean, reason: string, data: object|null, error: string|null }>} Registration result
    */
   async registerExperimental(candidateProcedure, options = {}) {
     return registerExperimentalProcedure(this, candidateProcedure, options);
   }
 
   /**
-   * Créer et enregistrer une nouvelle version expérimentale dérivée d'une procédure existante
-   * @param {string} baseProcedureId Identifiant de la procédure d'origine
-   * @param {object} [candidateChanges={}] Modifications proposées (étapes, préconditions, postconditions)
-   * @param {object} [options={}] Options de validation et de persistance
-   * @returns {Promise<{ success: boolean, reason: string, data: object|null, error: string|null }>} Résultat de création de la version
+   * Create and register a new experimental version derived from an existing procedure
+   * @param {string} baseProcedureId Source procedure identifier
+   * @param {object} [candidateChanges={}] Proposed changes (steps, preconditions, postconditions)
+   * @param {object} [options={}] Validation and persistence options
+   * @returns {Promise<{ success: boolean, reason: string, data: object|null, error: string|null }>} Version creation result
    */
   async createVersion(baseProcedureId, candidateChanges = {}, options = {}) {
     const baseProc = this.get(baseProcedureId);
@@ -455,9 +455,9 @@ class ProcedureMemory {
   }
 
   /**
-   * Récupérer toutes les versions appartenant à la même lignée procédurale
-   * @param {string} rootOrProcedureId Identifiant de base ou d'une variante
-   * @returns {Array<object>} Versions triées par numéro de version croissant
+   * Retrieve all versions belonging to the same procedural lineage
+   * @param {string} rootOrProcedureId Root or variant procedure identifier
+   * @returns {Array<object>} Versions sorted by ascending version number
    */
   getVersions(rootOrProcedureId) {
     const target = this.get(rootOrProcedureId);
@@ -472,9 +472,9 @@ class ProcedureMemory {
   }
 
   /**
-   * Retourner la version validée de repli la plus fiable pour une procédure donnée
-   * @param {string} procedureId Identifiant de la procédure
-   * @returns {object|null} Dernière version validée fiable ou null
+   * Return the most reliable validated fallback version for a given procedure
+   * @param {string} procedureId Procedure identifier
+   * @returns {object|null} Most recent reliable validated version or null
    */
   getReliableFallback(procedureId) {
     const family = this.getVersions(procedureId);
@@ -491,64 +491,64 @@ class ProcedureMemory {
   }
 
   /**
-   * Comparer deux procédures présentes en mémoire
-   * @param {string} idA Premier identifiant
-   * @param {string} idB Second identifiant
-   * @returns {object} Résultat comparatif
+   * Compare two procedures stored in memory
+   * @param {string} idA First identifier
+   * @param {string} idB Second identifier
+   * @returns {object} Comparison result
    */
   compareVersions(idA, idB) {
     return compareProcedureVersions(this.get(idA), this.get(idB));
   }
 
   /**
-   * Extraire la synthèse de connaissances procédurales pour le Manager ou le Generator
-   * @param {string|null} [objective=null] Objectif cible optionnel
-   * @returns {object} Connaissances consolidées (procédures validées, limites, échecs, variantes)
+   * Extract synthesized procedural knowledge for the Manager or Generator
+   * @param {string|null} [objective=null] Optional target objective
+   * @returns {object} Consolidated knowledge (validated procedures, limitations, failures, variants)
    */
   getKnowledge(objective = null) {
     return buildProceduralKnowledgeSummary(this.getAll(), objective);
   }
 
   /**
-   * Récupérer une procédure par son identifiant
-   * @param {string} id Identifiant de la procédure
-   * @returns {object|null} Procédure trouvée ou null
+   * Retrieve a procedure by identifier
+   * @param {string} id Procedure identifier
+   * @returns {object|null} Matching procedure or null
    */
   get(id) {
     return this.procedures.get(id) || null;
   }
 
   /**
-   * Vérifier si un identifiant de procédure existe déjà en mémoire
-   * @param {string} id Identifiant de la procédure
-   * @returns {boolean} Vrai si présente
+   * Check whether a procedure identifier already exists in memory
+   * @param {string} id Procedure identifier
+   * @returns {boolean} True when present
    */
   has(id) {
     return this.procedures.has(id);
   }
 
   /**
-   * Récupérer toutes les procédures enregistrées en mémoire
-   * @returns {Array<object>} Tableau des procédures
+   * Retrieve all procedures registered in memory
+   * @returns {Array<object>} Array of procedures
    */
   getAll() {
     return Array.from(this.procedures.values());
   }
 
   /**
-   * Sélectionner la meilleure procédure correspondant aux critères demandés
-   * @param {object} criteria Critères de filtrage
-   * @returns {object|null} Meilleure procédure ou null
+   * Select the best procedure matching the requested criteria
+   * @param {object} criteria Filter criteria
+   * @returns {object|null} Best procedure or null
    */
   selectBest(criteria) {
     return selectBestProcedure(this.getAll(), criteria);
   }
 
   /**
-   * Enregistrer une évaluation complète issue de l'Evaluator dans l'historique de la procédure
-   * @param {string} procedureId Identifiant de la procédure
-   * @param {object} evaluation Rapport d'évaluation produit par evaluateProcedureExecution
-   * @param {object} [options={}] Trace du Runner et options de cycle de vie
+   * Record a complete Evaluator report into the procedure history
+   * @param {string} procedureId Procedure identifier
+   * @param {object} evaluation Evaluation report produced by evaluateProcedureExecution
+   * @param {object} [options={}] Runner trace and lifecycle options
    * @returns {Promise<{
    *   updatedProcedure: object,
    *   record: object,
@@ -557,7 +557,7 @@ class ProcedureMemory {
    *   deprecated: boolean,
    *   promotionAnalysis: object,
    *   deprecationAnalysis: object
-   * }|null>} Détails de mise à jour du cycle de vie ou null
+   * }|null>} Lifecycle update details or null
    */
   async recordEvaluation(procedureId, evaluation, options = {}) {
     const procedure = this.get(procedureId);
@@ -574,11 +574,11 @@ class ProcedureMemory {
   }
 
   /**
-   * Enregistrer le résultat d'une exécution, mettre à jour les statistiques et persister sur disque si configuré
-   * @param {string} procedureId Identifiant de la procédure
-   * @param {boolean|object} success Indicateur booléen de réussite ou objet d'évaluation
-   * @param {object} [options={}] Options additionnelles de trace et cycle de vie
-   * @returns {Promise<object|null>} Procédure mise à jour ou null
+   * Record an execution result, update statistics, and persist to disk when configured
+   * @param {string} procedureId Procedure identifier
+   * @param {boolean|object} success Boolean success flag or evaluation object
+   * @param {object} [options={}] Additional trace and lifecycle options
+   * @returns {Promise<object|null>} Updated procedure or null
    */
   async recordExecution(procedureId, success, options = {}) {
     const procedure = this.get(procedureId);
@@ -600,9 +600,9 @@ class ProcedureMemory {
   }
 
   /**
-   * Charger et mettre en cache toutes les procédures depuis le répertoire de stockage
-   * @param {string} [storageDir=null] Répertoire de stockage
-   * @returns {Promise<number>} Nombre de procédures chargées
+   * Load and cache all procedures from the storage directory
+   * @param {string} [storageDir=null] Storage directory
+   * @returns {Promise<number>} Number of loaded procedures
    */
   async loadAll(storageDir = null) {
     const targetDir = storageDir || this.storageDir;

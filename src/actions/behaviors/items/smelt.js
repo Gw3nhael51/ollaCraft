@@ -88,6 +88,9 @@ function waitForFurnaceOutput(furnace, expectedCount = 1, timeoutMs = 25000) {
       reject(new Error("Smelting time limit exceeded"));
     }, timeoutMs);
 
+    /**
+     * Resolve smelting wait once the furnace output reaches the target count
+     */
     function onUpdate() {
       if (isComplete()) {
         clearTimeout(timer);

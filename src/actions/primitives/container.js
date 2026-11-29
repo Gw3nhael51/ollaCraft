@@ -16,9 +16,9 @@ const VALID_CONTAINER_NAMES = new Set([
 ]);
 
 /**
- * Vérifier si un bloc correspond à un conteneur d'items accessible
- * @param {object|null} block Définition du bloc
- * @returns {boolean} Vrai si le bloc est un conteneur valide
+ * Check whether a block is an accessible item container
+ * @param {object|null} block Block descriptor
+ * @returns {boolean} True if the block is a valid container
  */
 function isContainerBlock(block) {
   if (!block || typeof block.name !== 'string') return false;
@@ -26,10 +26,10 @@ function isContainerBlock(block) {
 }
 
 /**
- * Compter le nombre d'exemplaires d'un item dans une liste d'items
- * @param {Array<object>} items Liste d'items à parcourir
- * @param {string} itemName Nom de l'item recherché
- * @returns {number} Quantité totale trouvée
+ * Count the total units of an item across an item list
+ * @param {Array<object>} items Item list to inspect
+ * @param {string} itemName Target item name
+ * @returns {number} Total matching count
  */
 function sumMatchingItems(items, itemName) {
   if (!Array.isArray(items)) return 0;
@@ -39,14 +39,14 @@ function sumMatchingItems(items, itemName) {
 }
 
 /**
- * Exécuter une opération de conteneur avec surveillance de timeout et de signal d'annulation
- * @param {Function} operationFn Fonction asynchrone à exécuter
- * @param {object} guards Options de surveillance
- * @param {number} guards.timeoutMs Délai maximal en millisecondes
- * @param {AbortSignal} [guards.abortSignal] Signal d'annulation externe
- * @param {string} guards.abortMessage Message en cas d'annulation
- * @param {string} guards.timeoutMessage Message en cas de dépassement de délai
- * @returns {Promise<{ ok: boolean, value?: any, reason?: string, error?: string }>} Résultat de l'exécution
+ * Run a container operation guarded by timeout and abort signal
+ * @param {Function} operationFn Asynchronous operation to run
+ * @param {object} guards Guard options
+ * @param {number} guards.timeoutMs Maximum wait time in milliseconds
+ * @param {AbortSignal} [guards.abortSignal] External abort signal
+ * @param {string} guards.abortMessage Message on abort
+ * @param {string} guards.timeoutMessage Message on timeout
+ * @returns {Promise<{ ok: boolean, value?: any, reason?: string, error?: string }>} Guarded execution outcome
  */
 async function runContainerOperationWithGuards(operationFn, guards) {
   const { timeoutMs, abortSignal, abortMessage, timeoutMessage } = guards;
@@ -96,9 +96,9 @@ async function runContainerOperationWithGuards(operationFn, guards) {
 }
 
 /**
- * Fermer la fenêtre courante du bot sans propager d'erreur
- * @param {object} bot Instance du bot Mineflayer
- * @returns {boolean} Vrai si la fermeture a été exécutée
+ * Close the currently active bot window without propagating errors
+ * @param {object} bot Mineflayer bot instance
+ * @returns {boolean} True if closing was invoked
  */
 function closeCurrentWindowSafely(bot) {
   if (!bot.currentWindow || typeof bot.closeWindow !== 'function') return false;
@@ -111,13 +111,13 @@ function closeCurrentWindowSafely(bot) {
 }
 
 /**
- * Ouvrir un bloc conteneur avec validation de portée et de type
- * @param {object} bot Instance du bot Mineflayer
- * @param {object} containerBlock Bloc conteneur cible (coffre, fourneau, tonneau, etc.)
- * @param {object} [options={}] Options de l'opération
- * @param {number} [options.timeoutMs=0] Durée maximale d'attente en millisecondes
- * @param {AbortSignal} [options.abortSignal] Signal d'annulation externe
- * @returns {Promise<{ success: boolean, reason: string, data: object|null, error: string|null }>} Résultat normalisé
+ * Open a container block after validating its type and reachability
+ * @param {object} bot Mineflayer bot instance
+ * @param {object} containerBlock Target container block (chest, furnace, barrel, etc.)
+ * @param {object} [options={}] Operation options
+ * @param {number} [options.timeoutMs=0] Maximum wait time in milliseconds
+ * @param {AbortSignal} [options.abortSignal] External abort signal
+ * @returns {Promise<{ success: boolean, reason: string, data: object|null, error: string|null }>} Normalized action result
  */
 async function openContainer(bot, containerBlock, options = {}) {
   if (!containerBlock || typeof containerBlock !== 'object') {
@@ -182,15 +182,15 @@ async function openContainer(bot, containerBlock, options = {}) {
 }
 
 /**
- * Déposer un item de l'inventaire du joueur dans la fenêtre de conteneur ouverte
- * @param {object} bot Instance du bot Mineflayer
- * @param {object} containerWindow Fenêtre de conteneur ouverte
- * @param {string} itemName Nom de l'item à déposer
- * @param {number} [count=1] Quantité d'items à déposer
- * @param {object} [options={}] Options de l'opération
- * @param {number} [options.timeoutMs=0] Durée maximale d'attente en millisecondes
- * @param {AbortSignal} [options.abortSignal] Signal d'annulation externe
- * @returns {Promise<{ success: boolean, reason: string, data: object|null, error: string|null }>} Résultat normalisé
+ * Deposit an inventory item into an open container window
+ * @param {object} bot Mineflayer bot instance
+ * @param {object} containerWindow Open container window
+ * @param {string} itemName Name of the item to deposit
+ * @param {number} [count=1] Number of items to deposit
+ * @param {object} [options={}] Operation options
+ * @param {number} [options.timeoutMs=0] Maximum wait time in milliseconds
+ * @param {AbortSignal} [options.abortSignal] External abort signal
+ * @returns {Promise<{ success: boolean, reason: string, data: object|null, error: string|null }>} Normalized action result
  */
 async function depositItem(bot, containerWindow, itemName, count = 1, options = {}) {
   if (!containerWindow || bot.currentWindow !== containerWindow) {
@@ -272,15 +272,15 @@ async function depositItem(bot, containerWindow, itemName, count = 1, options = 
 }
 
 /**
- * Retirer un item d'un conteneur ouvert vers l'inventaire du joueur
- * @param {object} bot Instance du bot Mineflayer
- * @param {object} containerWindow Fenêtre de conteneur ouverte
- * @param {string} itemName Nom de l'item à retirer
- * @param {number} [count=1] Quantité d'items à retirer
- * @param {object} [options={}] Options de l'opération
- * @param {number} [options.timeoutMs=0] Durée maximale d'attente en millisecondes
- * @param {AbortSignal} [options.abortSignal] Signal d'annulation externe
- * @returns {Promise<{ success: boolean, reason: string, data: object|null, error: string|null }>} Résultat normalisé
+ * Withdraw an item from an open container into the player inventory
+ * @param {object} bot Mineflayer bot instance
+ * @param {object} containerWindow Open container window
+ * @param {string} itemName Name of the item to withdraw
+ * @param {number} [count=1] Number of items to withdraw
+ * @param {object} [options={}] Operation options
+ * @param {number} [options.timeoutMs=0] Maximum wait time in milliseconds
+ * @param {AbortSignal} [options.abortSignal] External abort signal
+ * @returns {Promise<{ success: boolean, reason: string, data: object|null, error: string|null }>} Normalized action result
  */
 async function withdrawItem(bot, containerWindow, itemName, count = 1, options = {}) {
   if (!containerWindow || bot.currentWindow !== containerWindow) {
@@ -359,16 +359,16 @@ async function withdrawItem(bot, containerWindow, itemName, count = 1, options =
 }
 
 /**
- * Transférer une quantité d'items entre deux emplacements spécifiques de la fenêtre de conteneur
- * @param {object} bot Instance du bot Mineflayer
- * @param {object} containerWindow Fenêtre de conteneur ouverte
- * @param {number} sourceSlot Index de l'emplacement source
- * @param {number} destSlot Index de l'emplacement de destination
- * @param {number} [count=1] Quantité d'items à transférer
- * @param {object} [options={}] Options de l'opération
- * @param {number} [options.timeoutMs=0] Durée maximale d'attente en millisecondes
- * @param {AbortSignal} [options.abortSignal] Signal d'annulation externe
- * @returns {Promise<{ success: boolean, reason: string, data: object|null, error: string|null }>} Résultat normalisé
+ * Transfer items between two specific slots of an open container window
+ * @param {object} bot Mineflayer bot instance
+ * @param {object} containerWindow Open container window
+ * @param {number} sourceSlot Source slot index
+ * @param {number} destSlot Destination slot index
+ * @param {number} [count=1] Number of items to transfer
+ * @param {object} [options={}] Operation options
+ * @param {number} [options.timeoutMs=0] Maximum wait time in milliseconds
+ * @param {AbortSignal} [options.abortSignal] External abort signal
+ * @returns {Promise<{ success: boolean, reason: string, data: object|null, error: string|null }>} Normalized action result
  */
 async function transferItem(bot, containerWindow, sourceSlot, destSlot, count = 1, options = {}) {
   if (!containerWindow || bot.currentWindow !== containerWindow) {
@@ -450,10 +450,10 @@ async function transferItem(bot, containerWindow, sourceSlot, destSlot, count = 
 }
 
 /**
- * Fermer proprement la fenêtre de conteneur actuellement ouverte
- * @param {object} bot Instance du bot Mineflayer
- * @param {object|null} [containerWindow=null] Instance de la fenêtre ouverte
- * @returns {Promise<{ success: boolean, reason: string, data: object|null, error: string|null }>} Résultat normalisé
+ * Close an open container window cleanly
+ * @param {object} bot Mineflayer bot instance
+ * @param {object|null} [containerWindow=null] Open window instance to close
+ * @returns {Promise<{ success: boolean, reason: string, data: object|null, error: string|null }>} Normalized action result
  */
 async function closeContainer(bot, containerWindow = null) {
   const windowToClose = containerWindow || bot.currentWindow;

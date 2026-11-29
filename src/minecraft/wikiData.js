@@ -6,7 +6,7 @@ const targetBlocksCache = new Map();
 /**
  * Return minecraft-data registry corresponding to current server version
  * @param {object} bot Mineflayer bot instance
- * @returns {object} Registre de données Minecraft
+ * @returns {object} Minecraft data registry
  */
 function getMcData(bot) {
   if (bot?.registry) return bot.registry;
@@ -18,7 +18,7 @@ function getMcData(bot) {
  * Return list of items dropped upon breaking a block
  * @param {object} bot Mineflayer bot instance
  * @param {string} blockName Minecraft block name
- * @returns {string[]} Noms des items récoltés
+ * @returns {string[]} Dropped item names
  */
 function getBlockDrops(bot, blockName) {
   const mcData = getMcData(bot);
@@ -72,7 +72,7 @@ function canHarvestBlock(bot, block) {
  * Return names of world blocks yielding the targeted item
  * @param {object} bot Mineflayer bot instance
  * @param {string} targetItemName Name of desired item
- * @returns {string[]} Liste des blocs minables correspondants
+ * @returns {string[]} Matching minable block names
  */
 function getBlockNamesForTarget(bot, targetItemName) {
   const { GENERIC_LOG_NAMES, GENERIC_PLANK_NAMES, isWoodLog, isPlanks } = require('../perception/inventory');

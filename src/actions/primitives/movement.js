@@ -2,11 +2,11 @@ const { goals } = require('mineflayer-pathfinder');
 const { createResult } = require('./result');
 
 /**
- * Modifier un état de contrôle physique du bot sans propager d'exception
- * @param {object} bot Instance du bot Mineflayer
- * @param {string} control Nom du contrôle ('jump', 'forward', etc.)
- * @param {boolean} state Valeur cible
- * @returns {boolean} Vrai si l'état a été appliqué
+ * Update a bot physical control state without throwing exceptions
+ * @param {object} bot Mineflayer bot instance
+ * @param {string} control Control name ('jump', 'forward', etc.)
+ * @param {boolean} state Target control state
+ * @returns {boolean} True if applied successfully
  */
 function setControlStateSafely(bot, control, state) {
   if (typeof bot.setControlState !== 'function') return false;
@@ -19,8 +19,8 @@ function setControlStateSafely(bot, control, state) {
 }
 
 /**
- * Arrêter tous les mouvements en cours et la recherche de chemin active du bot
- * @param {object} bot Instance du bot Mineflayer
+ * Stop all active bot movement and pathfinder goals
+ * @param {object} bot Mineflayer bot instance
  */
 function stopMovement(bot) {
   bot._activeNavigationTaskId = (bot._activeNavigationTaskId || 0) + 1;
@@ -49,19 +49,19 @@ function stopMovement(bot) {
 }
 
 /**
- * Réinitialiser tous les contrôles de déplacement (alias de compatibilité)
- * @param {object} bot Instance du bot Mineflayer
+ * Reset all movement controls (compatibility alias)
+ * @param {object} bot Mineflayer bot instance
  */
 function clearMovementControls(bot) {
   stopMovement(bot);
 }
 
 /**
- * Vérifier que trois coordonnées numériques sont finies et valides
- * @param {number} x Coordonnée X
- * @param {number} y Coordonnée Y
- * @param {number} z Coordonnée Z
- * @returns {boolean} Vrai si les coordonnées sont valides
+ * Verify that three numeric axis coordinates are finite numbers
+ * @param {number} x X coordinate
+ * @param {number} y Y coordinate
+ * @param {number} z Z coordinate
+ * @returns {boolean} True if all coordinates are valid
  */
 function areValidAxes(x, y, z) {
   return (
@@ -72,16 +72,16 @@ function areValidAxes(x, y, z) {
 }
 
 /**
- * Naviguer vers des coordonnées cibles avec gestion complète du cycle de vie
- * @param {object} bot Instance du bot Mineflayer
- * @param {number} x Coordonnée X cible
- * @param {number} y Coordonnée Y cible
- * @param {number} z Coordonnée Z cible
- * @param {object} [options={}] Options de déplacement
- * @param {number} [options.range=1] Distance d'arrêt souhaitée
- * @param {number} [options.timeoutMs=0] Durée maximale d'exécution en millisecondes
- * @param {AbortSignal} [options.abortSignal] Signal d'annulation externe
- * @returns {Promise<{ success: boolean, reason: string, data: object|null, error: string|null }>} Résultat normalisé
+ * Navigate to target world coordinates with full lifecycle and abort handling
+ * @param {object} bot Mineflayer bot instance
+ * @param {number} x Target X coordinate
+ * @param {number} y Target Y coordinate
+ * @param {number} z Target Z coordinate
+ * @param {object} [options={}] Movement options
+ * @param {number} [options.range=1] Desired stopping radius
+ * @param {number} [options.timeoutMs=0] Maximum duration in milliseconds
+ * @param {AbortSignal} [options.abortSignal] External abort signal
+ * @returns {Promise<{ success: boolean, reason: string, data: object|null, error: string|null }>} Normalized action result
  */
 async function gotoCoordinates(bot, x, y, z, options = {}) {
   if (!areValidAxes(x, y, z)) {
@@ -191,14 +191,14 @@ async function gotoCoordinates(bot, x, y, z, options = {}) {
 }
 
 /**
- * Exécuter un saut contrôlé avec suivi de l'apogée et de l'état physique
- * @param {object} bot Instance du bot Mineflayer
- * @param {object} [options={}] Options de saut
- * @param {number} [options.durationMs=350] Durée maximale de maintien de la touche de saut
- * @param {boolean} [options.waitForApex=false] Attendre l'apogée du saut avant de résoudre
- * @param {number} [options.timeoutMs=1500] Durée maximale d'attente en millisecondes
- * @param {AbortSignal} [options.abortSignal] Signal d'annulation externe
- * @returns {Promise<{ success: boolean, reason: string, data: object|null, error: string|null }>} Résultat normalisé
+ * Perform a controlled jump with optional apex tracking
+ * @param {object} bot Mineflayer bot instance
+ * @param {object} [options={}] Jump options
+ * @param {number} [options.durationMs=350] Duration to hold jump key in milliseconds
+ * @param {boolean} [options.waitForApex=false] Wait until jump apex before resolving
+ * @param {number} [options.timeoutMs=1500] Maximum wait time in milliseconds
+ * @param {AbortSignal} [options.abortSignal] External abort signal
+ * @returns {Promise<{ success: boolean, reason: string, data: object|null, error: string|null }>} Normalized action result
  */
 async function jump(bot, options = {}) {
   const durationMs = typeof options.durationMs === 'number' ? options.durationMs : 350;
@@ -301,10 +301,10 @@ async function jump(bot, options = {}) {
 }
 
 /**
- * Orienter le regard du bot vers une position 3D dans le monde
- * @param {object} bot Instance du bot Mineflayer
- * @param {{ x: number, y: number, z: number }} targetPos Vecteur de position cible
- * @returns {Promise<{ success: boolean, reason: string, data: object|null, error: string|null }>} Résultat normalisé
+ * Aim the bot view toward a 3D world position
+ * @param {object} bot Mineflayer bot instance
+ * @param {{ x: number, y: number, z: number }} targetPos Target position vector
+ * @returns {Promise<{ success: boolean, reason: string, data: object|null, error: string|null }>} Normalized action result
  */
 async function lookAtPosition(bot, targetPos) {
   if (!targetPos || !areValidAxes(targetPos.x, targetPos.y, targetPos.z)) {

@@ -116,7 +116,7 @@ test('Procedure Memory: Lifecycle updates and status promotion/demotion', () => 
   proc = updateProcedureStats(proc, true);
   assert.equal(proc.metadata.executionCount, 3);
   assert.equal(proc.metadata.confidenceScore, 1.0);
-  // Vérifier : Une mise à jour booléenne ne doit jamais promouvoir en validated
+  // Boolean updates must never promote a procedure to validated
   assert.equal(proc.status, 'experimental');
 
   proc = updateProcedureStats({ ...proc, status: 'validated' }, false);

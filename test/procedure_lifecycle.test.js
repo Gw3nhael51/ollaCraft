@@ -20,10 +20,10 @@ const { createProcedureTemplate } = require('../src/procedures/schema');
 const { selectProcedureForObjective } = require('../src/agent/manager');
 
 /**
- * Construire une procédure de test conforme au schéma
- * @param {string} id Identifiant de la procédure
- * @param {object} [overrides={}] Surcharges optionnelles
- * @returns {object} Procédure valide
+ * Build a schema-compliant test procedure
+ * @param {string} id Procedure identifier
+ * @param {object} [overrides={}] Optional overrides
+ * @returns {object} Valid procedure definition
  */
 function buildSampleProc(id, overrides = {}) {
   return createProcedureTemplate({
@@ -49,9 +49,9 @@ function buildSampleProc(id, overrides = {}) {
 }
 
 /**
- * Construire un résultat d'Evaluator simulé
- * @param {object} [overrides={}] Surcharges du rapport d'évaluation
- * @returns {object} Rapport d'évaluation
+ * Build a simulated Evaluator result
+ * @param {object} [overrides={}] Evaluation report overrides
+ * @returns {object} Evaluation report
  */
 function buildEval(overrides = {}) {
   return {

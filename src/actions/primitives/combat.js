@@ -3,10 +3,10 @@ const { createResult } = require('./result');
 const { stopMovement } = require('./movement');
 
 /**
- * Vérifier si une entité cible est actuellement vivante et présente dans le monde
- * @param {object} bot Instance du bot Mineflayer
- * @param {object|null} targetEntity Entité cible à inspecter
- * @returns {{ valid: boolean, reason?: string }} Statut de validité et motif éventuel
+ * Check whether a target entity is alive and still tracked in the world
+ * @param {object} bot Mineflayer bot instance
+ * @param {object|null} targetEntity Target entity to inspect
+ * @returns {{ valid: boolean, reason?: string }} Validity status and optional failure reason
  */
 function inspectTargetEntity(bot, targetEntity) {
   if (!targetEntity || typeof targetEntity !== 'object') {
@@ -29,9 +29,9 @@ function inspectTargetEntity(bot, targetEntity) {
 }
 
 /**
- * Équiper la meilleure arme disponible dans l'inventaire du bot
- * @param {object} bot Instance du bot Mineflayer
- * @returns {Promise<boolean>} Vrai si une arme est équipée
+ * Equip the highest-tier weapon available in the bot inventory
+ * @param {object} bot Mineflayer bot instance
+ * @returns {Promise<boolean>} True if a weapon is equipped
  */
 async function autoEquipBestWeapon(bot) {
   if (!bot.inventory?.items || typeof bot.equip !== 'function') return false;
@@ -55,10 +55,10 @@ async function autoEquipBestWeapon(bot) {
 }
 
 /**
- * Calculer la distance entre le bot et une entité cible
- * @param {object} bot Instance du bot Mineflayer
- * @param {object} targetEntity Entité cible
- * @returns {number} Distance en blocs ou 999 si indéterminée
+ * Compute Euclidean distance between the bot and a target entity
+ * @param {object} bot Mineflayer bot instance
+ * @param {object} targetEntity Target entity
+ * @returns {number} Distance in blocks or 999 when unknown
  */
 function computeEntityDistance(bot, targetEntity) {
   const botPos = bot.entity?.position;
@@ -72,10 +72,10 @@ function computeEntityDistance(bot, targetEntity) {
 }
 
 /**
- * Orienter le regard du bot directement vers l'entité cible
- * @param {object} bot Instance du bot Mineflayer
- * @param {object} targetEntity Entité vivante cible
- * @returns {Promise<{ success: boolean, reason: string, data: object|null, error: string|null }>} Résultat normalisé
+ * Aim the bot view directly toward a target entity
+ * @param {object} bot Mineflayer bot instance
+ * @param {object} targetEntity Living target entity
+ * @returns {Promise<{ success: boolean, reason: string, data: object|null, error: string|null }>} Normalized action result
  */
 async function faceTarget(bot, targetEntity) {
   const check = inspectTargetEntity(bot, targetEntity);
@@ -103,15 +103,15 @@ async function faceTarget(bot, targetEntity) {
 }
 
 /**
- * Attaquer une entité cible avec vérifications de portée, de santé et d'arme
- * @param {object} bot Instance du bot Mineflayer
- * @param {object} targetEntity Entité vivante cible
- * @param {object} [options={}] Options d'attaque
- * @param {number} [options.maxDistance=3.5] Portée maximale de frappe
- * @param {boolean} [options.autoEquipWeapon=true] Équiper automatiquement la meilleure arme
- * @param {number} [options.timeoutMs=0] Durée maximale d'attente en millisecondes
- * @param {AbortSignal} [options.abortSignal] Signal d'annulation externe
- * @returns {Promise<{ success: boolean, reason: string, data: object|null, error: string|null }>} Résultat normalisé
+ * Attack a target entity with reach, health, and weapon checks
+ * @param {object} bot Mineflayer bot instance
+ * @param {object} targetEntity Living target entity
+ * @param {object} [options={}] Attack options
+ * @param {number} [options.maxDistance=3.5] Maximum strike reach
+ * @param {boolean} [options.autoEquipWeapon=true] Automatically equip the best weapon
+ * @param {number} [options.timeoutMs=0] Maximum wait time in milliseconds
+ * @param {AbortSignal} [options.abortSignal] External abort signal
+ * @returns {Promise<{ success: boolean, reason: string, data: object|null, error: string|null }>} Normalized action result
  */
 async function attackEntity(bot, targetEntity, options = {}) {
   const check = inspectTargetEntity(bot, targetEntity);
@@ -224,24 +224,24 @@ async function attackEntity(bot, targetEntity, options = {}) {
 }
 
 /**
- * Alias de compatibilité pour attaquer une entité cible
- * @param {object} bot Instance du bot Mineflayer
- * @param {object} targetEntity Entité vivante cible
- * @returns {Promise<object>} Résultat de l'attaque
+ * Compatibility alias to attack a target entity
+ * @param {object} bot Mineflayer bot instance
+ * @param {object} targetEntity Living target entity
+ * @returns {Promise<object>} Normalized attack result
  */
 async function attackTarget(bot, targetEntity) {
   return attackEntity(bot, targetEntity);
 }
 
 /**
- * Suivre dynamiquement une entité cible tout en maintenant la distance spécifiée
- * @param {object} bot Instance du bot Mineflayer
- * @param {object} targetEntity Entité cible à suivre
- * @param {object} [options={}] Options de suivi
- * @param {number} [options.range=2] Distance de suivi souhaitée
- * @param {number} [options.timeoutMs=0] Durée maximale de poursuite en millisecondes
- * @param {AbortSignal} [options.abortSignal] Signal d'annulation externe
- * @returns {Promise<{ success: boolean, reason: string, data: object|null, error: string|null }>} Résultat normalisé
+ * Dynamically follow a target entity while maintaining the desired range
+ * @param {object} bot Mineflayer bot instance
+ * @param {object} targetEntity Target entity to follow
+ * @param {object} [options={}] Follow options
+ * @param {number} [options.range=2] Desired follow distance
+ * @param {number} [options.timeoutMs=0] Maximum pursuit duration in milliseconds
+ * @param {AbortSignal} [options.abortSignal] External abort signal
+ * @returns {Promise<{ success: boolean, reason: string, data: object|null, error: string|null }>} Normalized action result
  */
 async function followEntity(bot, targetEntity, options = {}) {
   const check = inspectTargetEntity(bot, targetEntity);

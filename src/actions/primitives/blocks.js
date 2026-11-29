@@ -12,9 +12,9 @@ const VALID_FACES = [
 ];
 
 /**
- * Valider un vecteur normal de face par rapport aux six directions cardinales autorisées
- * @param {{ x: number, y: number, z: number }} faceVector Vecteur normal de face
- * @returns {boolean} Vrai si le vecteur est strictement valide
+ * Validate a face normal vector against the six allowed cardinal directions
+ * @param {{ x: number, y: number, z: number }} faceVector Face normal vector
+ * @returns {boolean} True if the vector is strictly valid
  */
 function isValidFaceVector(faceVector) {
   if (!faceVector) return false;
@@ -24,9 +24,9 @@ function isValidFaceVector(faceVector) {
 }
 
 /**
- * Vérifier que des coordonnées 3D sont des nombres finis valides
- * @param {{ x: number, y: number, z: number }} coords Coordonnées à tester
- * @returns {boolean} Vrai si les trois axes sont valides
+ * Verify that 3D coordinates are valid finite numbers
+ * @param {{ x: number, y: number, z: number }} coords Coordinates to check
+ * @returns {boolean} True if all three axes are valid
  */
 function isValidCoordinates(coords) {
   if (!coords) return false;
@@ -38,10 +38,10 @@ function isValidCoordinates(coords) {
 }
 
 /**
- * Calculer la distance entre la position du bot et un point cible
- * @param {object} bot Instance du bot Mineflayer
- * @param {Vec3} targetPoint Point cible dans le monde
- * @returns {number} Distance euclidienne en blocs
+ * Compute the distance between the bot position and a target point
+ * @param {object} bot Mineflayer bot instance
+ * @param {Vec3} targetPoint Target world coordinates
+ * @returns {number} Euclidean distance in blocks
  */
 function computeBotDistance(bot, targetPoint) {
   const botPos = bot.entity?.position || new Vec3(0, 0, 0);
@@ -52,10 +52,10 @@ function computeBotDistance(bot, targetPoint) {
 }
 
 /**
- * Orienter le regard du bot vers un point sans interrompre le flux en cas d'erreur
- * @param {object} bot Instance du bot Mineflayer
- * @param {Vec3} targetPoint Point à regarder
- * @returns {Promise<void>} Promesse résolue après l'orientation
+ * Aim the bot view toward a point without throwing on failure
+ * @param {object} bot Mineflayer bot instance
+ * @param {Vec3} targetPoint Target point to look at
+ * @returns {Promise<boolean>} True if lookAt succeeded
  */
 async function lookAtPointSafely(bot, targetPoint) {
   if (typeof bot.lookAt !== 'function') return false;
@@ -68,10 +68,10 @@ async function lookAtPointSafely(bot, targetPoint) {
 }
 
 /**
- * Nettoyer le timer de délai et l'écouteur d'annulation après une opération asynchrone
- * @param {any} timerId Identifiant du timeout actif
- * @param {AbortSignal|null} abortSignal Signal d'annulation externe
- * @param {Function|null} abortHandler Gestionnaire d'événement attaché
+ * Clear timeout and abort listener after an async block operation
+ * @param {any} timerId Active timeout identifier
+ * @param {AbortSignal|null} abortSignal External abort signal
+ * @param {Function|null} abortHandler Attached abort event handler
  */
 function releaseOperationListeners(timerId, abortSignal, abortHandler) {
   if (timerId) {
@@ -83,10 +83,10 @@ function releaseOperationListeners(timerId, abortSignal, abortHandler) {
 }
 
 /**
- * Vérifier si la position de destination entre en collision avec la boîte englobante du bot
- * @param {{ x: number, y: number, z: number }} botPos Position physique du bot
- * @param {{ x: number, y: number, z: number }} blockPos Position du bloc cible
- * @returns {boolean} Vrai si une collision est détectée
+ * Check whether placing at destination overlaps the bot bounding box
+ * @param {{ x: number, y: number, z: number }} botPos Bot physical position
+ * @param {{ x: number, y: number, z: number }} blockPos Target block position
+ * @returns {boolean} True if body collision is detected
  */
 function checkBotBodyCollision(botPos, blockPos) {
   const botMinX = botPos.x - 0.3;
@@ -114,15 +114,15 @@ function checkBotBodyCollision(botPos, blockPos) {
 }
 
 /**
- * Exécuter une opération asynchrone encadrée par un timeout et un signal d'annulation
- * @param {Function} operationFn Fonction asynchrone principale
- * @param {object} guards Options de surveillance
- * @param {number} guards.timeoutMs Délai maximal en millisecondes
- * @param {AbortSignal} [guards.abortSignal] Signal d'annulation externe
- * @param {Function} [guards.onCancel] Callback d'annulation immédiate
- * @param {string} guards.abortMessage Message d'erreur en cas d'annulation
- * @param {string} guards.timeoutMessage Message d'erreur en cas de dépassement de délai
- * @returns {Promise<{ ok: boolean, reason?: string, error?: string }>} Résultat d'exécution supervisée
+ * Execute an asynchronous operation guarded by a timeout and an abort signal
+ * @param {Function} operationFn Main asynchronous operation
+ * @param {object} guards Guard options
+ * @param {number} guards.timeoutMs Maximum duration in milliseconds
+ * @param {AbortSignal} [guards.abortSignal] External abort signal
+ * @param {Function} [guards.onCancel] Immediate cancellation callback
+ * @param {string} guards.abortMessage Error message when aborted
+ * @param {string} guards.timeoutMessage Error message when timed out
+ * @returns {Promise<{ ok: boolean, reason?: string, error?: string }>} Guarded execution outcome
  */
 async function runWithTimeoutAndAbort(operationFn, guards) {
   const { timeoutMs, abortSignal, onCancel, abortMessage, timeoutMessage } = guards;
@@ -185,11 +185,11 @@ async function runWithTimeoutAndAbort(operationFn, guards) {
 }
 
 /**
- * Valider l'état du bloc cible avant de démarrer une action de minage
- * @param {object} bot Instance du bot Mineflayer
- * @param {Vec3} targetVec Coordonnées entières du bloc
- * @param {number} maxDistance Distance maximale autorisée
- * @returns {{ valid: boolean, block?: object, blockCenter?: Vec3, errorResult?: object }} Résultat de validation préalable
+ * Validate target block state before starting a break operation
+ * @param {object} bot Mineflayer bot instance
+ * @param {Vec3} targetVec Integer block coordinates
+ * @param {number} maxDistance Maximum allowed reach distance
+ * @returns {{ valid: boolean, block?: object, blockCenter?: Vec3, errorResult?: object }} Precondition validation outcome
  */
 function validateBreakPreconditions(bot, targetVec, maxDistance) {
   if (typeof bot.blockAt !== 'function') {
@@ -227,14 +227,14 @@ function validateBreakPreconditions(bot, targetVec, maxDistance) {
 }
 
 /**
- * Casser un bloc à une position donnée du monde avec vérification stricte post-action
- * @param {object} bot Instance du bot Mineflayer
- * @param {{ x: number, y: number, z: number }} position Coordonnées du bloc à casser
- * @param {object} [options={}] Options de minage
- * @param {number} [options.maxDistance=4.5] Distance maximale de portée
- * @param {number} [options.timeoutMs=0] Durée maximale de minage en millisecondes
- * @param {AbortSignal} [options.abortSignal] Signal d'annulation externe
- * @returns {Promise<{ success: boolean, reason: string, data: object|null, error: string|null }>} Résultat normalisé du minage
+ * Break a block at the given world coordinates with strict post-action verification
+ * @param {object} bot Mineflayer bot instance
+ * @param {{ x: number, y: number, z: number }} position Coordinates of the block to break
+ * @param {object} [options={}] Mining options
+ * @param {number} [options.maxDistance=4.5] Maximum reach distance
+ * @param {number} [options.timeoutMs=0] Maximum mining duration in milliseconds
+ * @param {AbortSignal} [options.abortSignal] External abort signal
+ * @returns {Promise<{ success: boolean, reason: string, data: object|null, error: string|null }>} Normalized action result
  */
 async function breakBlockAt(bot, position, options = {}) {
   if (!isValidCoordinates(position)) {
@@ -309,13 +309,13 @@ async function breakBlockAt(bot, position, options = {}) {
 }
 
 /**
- * Valider l'environnement physique avant la pose d'un bloc sur une face de référence
- * @param {object} bot Instance du bot Mineflayer
- * @param {Vec3} refVec Position du bloc de référence
- * @param {{ x: number, y: number, z: number }} faceVector Vecteur normal de la face
- * @param {{ x: number, y: number, z: number }} destPos Position de destination calculée
- * @param {number} maxDistance Distance maximale de portée
- * @returns {{ valid: boolean, refBlock?: object, faceCenter?: Vec3, errorResult?: object }} Résultat de validation physique
+ * Validate physical surroundings before placing a block against a reference face
+ * @param {object} bot Mineflayer bot instance
+ * @param {Vec3} refVec Reference block coordinates
+ * @param {{ x: number, y: number, z: number }} faceVector Face normal vector
+ * @param {{ x: number, y: number, z: number }} destPos Computed destination coordinates
+ * @param {number} maxDistance Maximum reach distance
+ * @returns {{ valid: boolean, refBlock?: object, faceCenter?: Vec3, errorResult?: object }} Physical validation outcome
  */
 function validatePlaceEnvironment(bot, refVec, faceVector, destPos, maxDistance) {
   if (typeof bot.blockAt !== 'function') {
@@ -366,16 +366,16 @@ function validatePlaceEnvironment(bot, refVec, faceVector, destPos, maxDistance)
 }
 
 /**
- * Poser un item de l'inventaire contre la face d'un bloc de référence avec vérifications physiques
- * @param {object} bot Instance du bot Mineflayer
- * @param {string} itemName Nom de l'item à poser
- * @param {{ x: number, y: number, z: number }} referencePosition Coordonnées du bloc de référence
- * @param {{ x: number, y: number, z: number }} faceVector Vecteur normal de la face cible
- * @param {object} [options={}] Options de pose
- * @param {number} [options.maxDistance=4.5] Distance maximale de portée
- * @param {number} [options.timeoutMs=0] Durée maximale de pose en millisecondes
- * @param {AbortSignal} [options.abortSignal] Signal d'annulation externe
- * @returns {Promise<{ success: boolean, reason: string, data: object|null, error: string|null }>} Résultat normalisé de la pose
+ * Place an inventory block against a reference block face with physical safety checks
+ * @param {object} bot Mineflayer bot instance
+ * @param {string} itemName Name of the item to place
+ * @param {{ x: number, y: number, z: number }} referencePosition Reference block coordinates
+ * @param {{ x: number, y: number, z: number }} faceVector Target face normal vector
+ * @param {object} [options={}] Placement options
+ * @param {number} [options.maxDistance=4.5] Maximum reach distance
+ * @param {number} [options.timeoutMs=0] Maximum placement duration in milliseconds
+ * @param {AbortSignal} [options.abortSignal] External abort signal
+ * @returns {Promise<{ success: boolean, reason: string, data: object|null, error: string|null }>} Normalized action result
  */
 async function placeBlockOnFace(bot, itemName, referencePosition, faceVector, options = {}) {
   if (!isValidFaceVector(faceVector)) {

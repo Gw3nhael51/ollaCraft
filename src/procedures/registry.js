@@ -10,6 +10,9 @@ const { skillPortal } = require('../actions/behaviors/world/portal');
  * Registry holding all authorized procedure actions and mapping them to executable functions
  */
 class ActionRegistry {
+  /**
+   * Initialize an empty action registry map
+   */
   constructor() {
     this.actions = new Map();
   }

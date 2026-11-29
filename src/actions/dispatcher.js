@@ -189,7 +189,7 @@ async function skillProcedure(bot, state, target, qty, options = {}) {
         });
       }
     } catch {
-      // Ignorer : Ne pas bloquer le retour si la persistance échoue
+      // Intentionally suppress storage persistence error
     }
   } else if (typeof memory.recordExecution === 'function') {
     try {

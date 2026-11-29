@@ -23,15 +23,17 @@ const CRITICAL_ERROR_REASONS = Object.freeze(new Set([
 ]));
 
 /**
- * Construire la trace d'exécution normalisée exploitable par l'Evaluator
- * @param {object} params Données d'exécution collectées par le Runner
- * @param {string} params.procedureId Identifiant de la procédure
- * @param {string} params.status Statut final du Runner ('completed', 'failed', 'aborted', 'timeout', 'preconditions_failed')
- * @param {Array<object>} params.steps Traces détaillées de chaque étape
- * @param {number} params.startTime Timestamp de départ en millisecondes
- * @param {number} [params.endTime=Date.now()] Timestamp de fin en millisecondes
- * @param {boolean} params.success Indicateur de complétion technique du Runner
+ * Build a normalized execution trace consumable by the Evaluator
+ * @param {object} params Execution data collected by the Runner
+ * @param {string} [params.executionId] Unique execution identifier
+ * @param {string} params.procedureId Procedure identifier
+ * @param {string} params.status Final Runner status ('completed', 'failed', 'aborted', 'timeout', 'preconditions_failed')
+ * @param {Array<object>} [params.steps=[]] Detailed trace entries for each step
+ * @param {number} params.startTime Start timestamp in milliseconds
+ * @param {number} [params.endTime=Date.now()] End timestamp in milliseconds
+ * @param {boolean} params.success Technical completion flag from the Runner
  * @returns {{
+ *   executionId: string,
  *   procedureId: string,
  *   status: string,
  *   steps: Array<object>,
@@ -40,7 +42,7 @@ const CRITICAL_ERROR_REASONS = Object.freeze(new Set([
  *   executionDurationMs: number,
  *   success: boolean,
  *   objectiveAchieved: null
- * }} Trace d'exécution complète
+ * }} Complete execution trace
  */
 function buildExecutionTrace({
   executionId,
@@ -67,11 +69,11 @@ function buildExecutionTrace({
 }
 
 /**
- * Vérifier si une étape viole les gardes-fous d'opérations dangereuses en exécution supervisée
- * @param {object} step Définition de l'étape
- * @param {object} resolvedParams Paramètres résolus de l'étape
- * @param {object} options Options de supervision
- * @returns {{ safe: boolean, reason: string|null }} Verdict de sécurité
+ * Check whether a step violates dangerous-operation safeguards during supervised execution
+ * @param {object} step Step definition
+ * @param {object} resolvedParams Resolved step parameters
+ * @param {object} [options={}] Supervision options
+ * @returns {{ safe: boolean, reason: string|null }} Safety verdict
  */
 function checkStepSafety(step, resolvedParams, options = {}) {
   const defaultList = Array.isArray(options.dangerousActions) ? options.dangerousActions : [];
@@ -101,13 +103,13 @@ function checkStepSafety(step, resolvedParams, options = {}) {
 }
 
 /**
- * Exécuter une tentative unique d'étape avec son propre timeout et signal d'annulation
- * @param {object} bot Instance du bot Mineflayer
- * @param {object} actionDef Définition de l'action issue du registre
- * @param {object} resolvedStepParams Paramètres résolus
- * @param {number} stepTimeoutMs Timeout individuel en millisecondes
- * @param {AbortSignal} parentSignal Signal d'annulation parent
- * @returns {Promise<{ success: boolean, reason: string, data: object|null, error: string|null }>} Résultat de l'étape
+ * Execute a single step attempt with its own timeout and abort signal
+ * @param {object} bot Mineflayer bot instance
+ * @param {object} actionDef Action definition from the registry
+ * @param {object} resolvedStepParams Resolved parameters
+ * @param {number} stepTimeoutMs Step timeout in milliseconds
+ * @param {AbortSignal} parentSignal Parent abort signal
+ * @returns {Promise<{ success: boolean, reason: string, data: object|null, error: string|null }>} Step execution result
  */
 async function invokeStepWithTimeout(bot, actionDef, resolvedStepParams, stepTimeoutMs, parentSignal) {
   const stepController = new AbortController();
@@ -180,21 +182,21 @@ async function invokeStepWithTimeout(bot, actionDef, resolvedStepParams, stepTim
 }
 
 /**
- * Exécuter une procédure validée étape par étape avec supervision, gardes-fous et traçabilité complète
- * @param {object} bot Instance du bot Mineflayer
- * @param {object} procedure Objet de définition de la procédure
- * @param {object} [options={}] Options d'exécution et de supervision
- * @param {object} [options.inputs={}] Valeurs d'entrée des paramètres
- * @param {object} [options.actionRegistry=null] Registre d'actions autorisées
- * @param {number} [options.timeoutMs=0] Timeout global de la procédure en millisecondes
- * @param {number} [options.maxStepTimeoutMs=0] Plafond de timeout par étape en millisecondes
- * @param {number} [options.maxSteps=50] Nombre maximal d'étapes autorisées à s'exécuter
- * @param {string[]} [options.dangerousActions=[]] Liste d'actions interdites par sécurité
- * @param {number} [options.maxDropCount=64] Quantité maximale d'items jetables en une étape
- * @param {AbortSignal} [options.abortSignal=null] Signal d'annulation externe
- * @param {boolean} [options.skipPreconditions=false] Ignorer la vérification des préconditions
- * @param {boolean} [options.skipPostconditions=false] Ignorer la vérification des postconditions
- * @returns {Promise<{ success: boolean, reason: string, data: object|null, error: string|null }>} Résultat et trace d'exécution
+ * Execute a validated procedure step by step with supervision, safeguards, and full tracing
+ * @param {object} bot Mineflayer bot instance
+ * @param {object} procedure Procedure definition object
+ * @param {object} [options={}] Execution and supervision options
+ * @param {object} [options.inputs={}] Input parameter values
+ * @param {object} [options.actionRegistry=null] Registry of allowed actions
+ * @param {number} [options.timeoutMs=0] Global procedure timeout in milliseconds
+ * @param {number} [options.maxStepTimeoutMs=0] Maximum per-step timeout in milliseconds
+ * @param {number} [options.maxSteps=50] Maximum number of steps allowed to execute
+ * @param {string[]} [options.dangerousActions=[]] List of safety-restricted actions
+ * @param {number} [options.maxDropCount=64] Maximum item count allowed per drop step
+ * @param {AbortSignal} [options.abortSignal=null] External abort signal
+ * @param {boolean} [options.skipPreconditions=false] Skip precondition checks
+ * @param {boolean} [options.skipPostconditions=false] Skip postcondition checks
+ * @returns {Promise<{ success: boolean, reason: string, data: object|null, error: string|null }>} Execution result and trace
  */
 async function executeProcedure(bot, procedure, options = {}) {
   const registry = options.actionRegistry || createDefaultRegistry();
@@ -516,11 +518,11 @@ async function executeProcedure(bot, procedure, options = {}) {
 }
 
 /**
- * Exécuter une procédure expérimentale sous supervision stricte sans jamais promouvoir automatiquement son statut
- * @param {object} bot Instance du bot Mineflayer
- * @param {object} procedure Procédure expérimentale à exécuter
- * @param {object} [options={}] Options de supervision
- * @returns {Promise<{ success: boolean, reason: string, data: object|null, error: string|null }>} Résultat et trace complète
+ * Execute an experimental procedure under strict supervision without auto-promoting its status
+ * @param {object} bot Mineflayer bot instance
+ * @param {object} procedure Experimental procedure to execute
+ * @param {object} [options={}] Supervision options
+ * @returns {Promise<{ success: boolean, reason: string, data: object|null, error: string|null }>} Result and full trace
  */
 async function executeExperimentalProcedure(bot, procedure, options = {}) {
   const supervisedOptions = {
@@ -536,18 +538,18 @@ async function executeExperimentalProcedure(bot, procedure, options = {}) {
 }
 
 /**
- * Orchestrer le cycle opérationnel complet : génération Ollama, validation sémantique, enregistrement expérimental et exécution supervisée
- * @param {object} bot Instance du bot Mineflayer
- * @param {object} options Options du cycle expérimental
- * @param {string} options.objective Objectif cible
- * @param {object} options.memory Instance de ProcedureMemory
- * @param {object} [options.registry=null] Instance d'ActionRegistry
- * @param {object} [options.context={}] Contexte d'inventaire et d'environnement
- * @param {string} [options.storageDir=null] Répertoire de persistance
- * @param {Function} [options.askOllamaFn=null] Fonction d'interrogation Ollama injectable
- * @param {AbortSignal} [options.abortSignal=null] Signal d'annulation
- * @param {number} [options.timeoutMs] Timeout global d'exécution
- * @returns {Promise<{ success: boolean, reason: string, data: object|null, error: string|null }>} Résultat complet du cycle
+ * Orchestrate the full experimental cycle: Ollama generation, semantic validation, experimental registration, and supervised execution
+ * @param {object} bot Mineflayer bot instance
+ * @param {object} [options={}] Experimental cycle options
+ * @param {string} options.objective Target objective
+ * @param {object} options.memory ProcedureMemory instance
+ * @param {object} [options.registry=null] ActionRegistry instance
+ * @param {object} [options.context={}] Inventory and environment context
+ * @param {string} [options.storageDir=null] Persistence directory
+ * @param {Function} [options.askOllamaFn=null] Injectable Ollama query function
+ * @param {AbortSignal} [options.abortSignal=null] Abort signal
+ * @param {number} [options.timeoutMs] Global execution timeout
+ * @returns {Promise<{ success: boolean, reason: string, data: object|null, error: string|null }>} Complete cycle result
  */
 async function runExperimentalProcedureCycle(bot, options = {}) {
   const {

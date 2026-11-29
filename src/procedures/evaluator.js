@@ -49,11 +49,11 @@ const MINED_BLOCK_TO_DROP = Object.freeze({
 });
 
 /**
- * Comparer deux valeurs selon un opérateur relationnel ou d'égalité
- * @param {any} actual Valeur observée
- * @param {any} expected Valeur attendue
- * @param {string} [operator='gte'] Opérateur de comparaison
- * @returns {boolean} Vrai si la condition est remplie
+ * Compare two values using a relational or equality operator
+ * @param {any} actual Observed value
+ * @param {any} expected Expected value
+ * @param {string} [operator='gte'] Comparison operator
+ * @returns {boolean} True when the condition is satisfied
  */
 function compareValues(actual, expected, operator = 'gte') {
   switch (operator) {
@@ -82,9 +82,9 @@ function compareValues(actual, expected, operator = 'gte') {
 }
 
 /**
- * Vérifier si la perception de l'inventaire du bot est disponible
- * @param {object} bot Instance du bot Mineflayer
- * @returns {boolean} Vrai si l'inventaire est observable
+ * Check whether the bot inventory perception is available
+ * @param {object} bot Mineflayer bot instance
+ * @returns {boolean} True when inventory is observable
  */
 function isInventoryObservable(bot) {
   if (!bot?.inventory) return false;
@@ -96,9 +96,9 @@ function isInventoryObservable(bot) {
 }
 
 /**
- * Extraire la liste des objets de l'inventaire du bot
- * @param {object} bot Instance du bot Mineflayer
- * @returns {Array<object>} Liste des objets présents dans l'inventaire
+ * Extract the list of items from the bot inventory
+ * @param {object} bot Mineflayer bot instance
+ * @returns {Array<object>} List of items currently in the inventory
  */
 function extractInventoryItemsList(bot) {
   if (typeof bot.inventory.items === 'function') {
@@ -108,10 +108,10 @@ function extractInventoryItemsList(bot) {
 }
 
 /**
- * Compter le nombre total d'unités d'un objet dans l'inventaire en réutilisant la perception existante
- * @param {object} bot Instance du bot Mineflayer
- * @param {string|number} itemName Identifiant ou nom canonique de l'objet
- * @returns {number} Quantité totale présente dans l'inventaire
+ * Count total units of an item in the inventory using existing perception
+ * @param {object} bot Mineflayer bot instance
+ * @param {string|number} itemName Canonical item name or identifier
+ * @returns {number} Total quantity present in the inventory
  */
 function getInventoryItemCount(bot, itemName) {
   if (!isInventoryObservable(bot) || itemName === undefined || itemName === null) {
@@ -141,10 +141,10 @@ function getInventoryItemCount(bot, itemName) {
 }
 
 /**
- * Calculer la distance euclidienne entre deux positions tridimensionnelles
- * @param {object} posA Première coordonnée
- * @param {object} posB Seconde coordonnée
- * @returns {number} Distance euclidienne
+ * Compute Euclidean distance between two 3D positions
+ * @param {object} posA First coordinate
+ * @param {object} posB Second coordinate
+ * @returns {number} Euclidean distance
  */
 function getDistance(posA, posB) {
   if (!posA || !posB) return Infinity;
@@ -155,10 +155,10 @@ function getDistance(posA, posB) {
 }
 
 /**
- * Résoudre l'index d'emplacement d'inventaire correspondant à une destination d'équipement
- * @param {object} bot Instance du bot Mineflayer
- * @param {string} destination Emplacement cible ('hand', 'head', 'torso', 'legs', 'feet', 'off-hand')
- * @returns {number|null} Index du slot ou null
+ * Resolve the inventory slot index matching an equipment destination
+ * @param {object} bot Mineflayer bot instance
+ * @param {string} destination Target slot ('hand', 'head', 'torso', 'legs', 'feet', 'off-hand')
+ * @returns {number|null} Slot index or null
  */
 function resolveEquipmentSlot(bot, destination) {
   if (typeof bot?.getEquipmentDestSlot === 'function') {
@@ -182,10 +182,10 @@ function resolveEquipmentSlot(bot, destination) {
 }
 
 /**
- * Observer l'objet actuellement équipé dans un emplacement spécifique du bot
- * @param {object} bot Instance du bot Mineflayer
- * @param {string} [destination='hand'] Emplacement d'équipement
- * @returns {{ observable: boolean, itemName: string|null }} Observation de l'équipement
+ * Observe the item currently equipped in a specific bot equipment slot
+ * @param {object} bot Mineflayer bot instance
+ * @param {string} [destination='hand'] Equipment slot destination
+ * @returns {{ observable: boolean, itemName: string|null }} Observed equipment state
  */
 function observeEquippedItem(bot, destination = 'hand') {
   if (!bot || typeof bot !== 'object') {
@@ -227,10 +227,10 @@ function observeEquippedItem(bot, destination = 'hand') {
 }
 
 /**
- * Évaluer une assertion portant sur la présence et la quantité d'un objet dans l'inventaire
- * @param {object} bot Instance du bot Mineflayer
- * @param {object} assertion Paramètres de l'assertion
- * @returns {{ passed: boolean, status: string, verifiable: boolean, actual: any, expected: any, operator: string, message: string|null }}
+ * Evaluate an assertion checking item presence and quantity in the inventory
+ * @param {object} bot Mineflayer bot instance
+ * @param {object} assertion Assertion parameters
+ * @returns {{ passed: boolean, status: string, verifiable: boolean, actual: any, expected: any, operator: string, message: string|null }} Evaluation result
  */
 function evaluateInventoryItem(bot, assertion) {
   const itemName = assertion.item || assertion.itemName;
@@ -276,10 +276,10 @@ function evaluateInventoryItem(bot, assertion) {
 }
 
 /**
- * Évaluer une assertion portant sur l'équipement d'un objet dans un emplacement précis
- * @param {object} bot Instance du bot Mineflayer
- * @param {object} assertion Paramètres de l'assertion
- * @returns {{ passed: boolean, status: string, verifiable: boolean, actual: any, expected: any, operator: string, message: string|null }}
+ * Evaluate an assertion checking whether an item is equipped in a specific slot
+ * @param {object} bot Mineflayer bot instance
+ * @param {object} assertion Assertion parameters
+ * @returns {{ passed: boolean, status: string, verifiable: boolean, actual: any, expected: any, operator: string, message: string|null }} Evaluation result
  */
 function evaluateEquippedItem(bot, assertion) {
   const expectedItem = assertion.item || assertion.itemName || assertion.expected;
@@ -328,10 +328,10 @@ function evaluateEquippedItem(bot, assertion) {
 }
 
 /**
- * Évaluer une assertion portant sur l'état d'un bloc aux coordonnées données dans le monde
- * @param {object} bot Instance du bot Mineflayer
- * @param {object} assertion Paramètres de l'assertion
- * @returns {{ passed: boolean, status: string, verifiable: boolean, actual: any, expected: any, operator: string, message: string|null }}
+ * Evaluate an assertion checking block state at given world coordinates
+ * @param {object} bot Mineflayer bot instance
+ * @param {object} assertion Assertion parameters
+ * @returns {{ passed: boolean, status: string, verifiable: boolean, actual: any, expected: any, operator: string, message: string|null }} Evaluation result
  */
 function evaluateBlockState(bot, assertion) {
   const position = assertion.position;
@@ -406,10 +406,10 @@ function evaluateBlockState(bot, assertion) {
 }
 
 /**
- * Extraire la liste des objets présents dans un conteneur ouvert ou mémorisé
- * @param {object} bot Instance du bot Mineflayer
- * @param {object} [context={}] Contexte d'exécution
- * @returns {{ observable: boolean, items: Array<object> }} Contenu observé du conteneur
+ * Extract the list of items in an open or remembered container
+ * @param {object} bot Mineflayer bot instance
+ * @param {object} [context={}] Execution context
+ * @returns {{ observable: boolean, items: Array<object> }} Observed container contents
  */
 function observeContainerItems(bot, context = {}) {
   const windowObj = bot?.currentWindow || context?.containerWindow || bot?.lastOpenedContainer || null;
@@ -437,11 +437,11 @@ function observeContainerItems(bot, context = {}) {
 }
 
 /**
- * Évaluer une assertion portant sur le contenu d'un conteneur Minecraft
- * @param {object} bot Instance du bot Mineflayer
- * @param {object} assertion Paramètres de l'assertion
- * @param {object} [context={}] Contexte d'exécution
- * @returns {{ passed: boolean, status: string, verifiable: boolean, actual: any, expected: any, operator: string, message: string|null }}
+ * Evaluate an assertion checking the contents of a Minecraft container
+ * @param {object} bot Mineflayer bot instance
+ * @param {object} assertion Assertion parameters
+ * @param {object} [context={}] Execution context
+ * @returns {{ passed: boolean, status: string, verifiable: boolean, actual: any, expected: any, operator: string, message: string|null }} Evaluation result
  */
 function evaluateContainerItem(bot, assertion, context = {}) {
   const itemName = assertion.item || assertion.itemName;
@@ -496,10 +496,10 @@ function evaluateContainerItem(bot, assertion, context = {}) {
 }
 
 /**
- * Évaluer une assertion portant sur l'état ou l'élimination d'une entité dans le monde
- * @param {object} bot Instance du bot Mineflayer
- * @param {object} assertion Paramètres de l'assertion
- * @returns {{ passed: boolean, status: string, verifiable: boolean, actual: any, expected: any, operator: string, message: string|null }}
+ * Evaluate an assertion checking entity state or defeat in the world
+ * @param {object} bot Mineflayer bot instance
+ * @param {object} assertion Assertion parameters
+ * @returns {{ passed: boolean, status: string, verifiable: boolean, actual: any, expected: any, operator: string, message: string|null }} Evaluation result
  */
 function evaluateEntityState(bot, assertion) {
   const entityId = assertion.entityId ?? assertion.id;
@@ -619,10 +619,10 @@ function evaluateEntityState(bot, assertion) {
 }
 
 /**
- * Évaluer une assertion portant sur la santé du bot
- * @param {object} bot Instance du bot Mineflayer
- * @param {object} assertion Paramètres de l'assertion
- * @returns {{ passed: boolean, status: string, verifiable: boolean, actual: any, expected: any, operator: string, message: string|null }}
+ * Evaluate an assertion checking bot health
+ * @param {object} bot Mineflayer bot instance
+ * @param {object} assertion Assertion parameters
+ * @returns {{ passed: boolean, status: string, verifiable: boolean, actual: any, expected: any, operator: string, message: string|null }} Evaluation result
  */
 function evaluateBotHealth(bot, assertion) {
   const expected = assertion.value ?? assertion.expected ?? 1;
@@ -655,10 +655,10 @@ function evaluateBotHealth(bot, assertion) {
 }
 
 /**
- * Évaluer une assertion portant sur le niveau de faim du bot
- * @param {object} bot Instance du bot Mineflayer
- * @param {object} assertion Paramètres de l'assertion
- * @returns {{ passed: boolean, status: string, verifiable: boolean, actual: any, expected: any, operator: string, message: string|null }}
+ * Evaluate an assertion checking bot food level
+ * @param {object} bot Mineflayer bot instance
+ * @param {object} assertion Assertion parameters
+ * @returns {{ passed: boolean, status: string, verifiable: boolean, actual: any, expected: any, operator: string, message: string|null }} Evaluation result
  */
 function evaluateBotFood(bot, assertion) {
   const expected = assertion.value ?? assertion.expected ?? 1;
@@ -691,10 +691,10 @@ function evaluateBotFood(bot, assertion) {
 }
 
 /**
- * Évaluer la proximité spatiale entre le bot et une position cible
- * @param {object} bot Instance du bot Mineflayer
- * @param {object} assertion Paramètres de l'assertion
- * @returns {{ passed: boolean, status: string, verifiable: boolean, actual: any, expected: any, operator: string, message: string|null }}
+ * Evaluate spatial proximity between the bot and a target position
+ * @param {object} bot Mineflayer bot instance
+ * @param {object} assertion Assertion parameters
+ * @returns {{ passed: boolean, status: string, verifiable: boolean, actual: any, expected: any, operator: string, message: string|null }} Evaluation result
  */
 function evaluateBotPosition(bot, assertion) {
   const targetPos = assertion.position;
@@ -740,10 +740,10 @@ function evaluateBotPosition(bot, assertion) {
 }
 
 /**
- * Évaluer une assertion élémentaire contre l'état réel observé dans Minecraft
- * @param {object} bot Instance du bot Mineflayer
- * @param {object} assertion Définition de l'assertion
- * @param {object} [context={}] Contexte d'exécution pour la résolution dynamique
+ * Evaluate a single assertion against the real state observed in Minecraft
+ * @param {object} bot Mineflayer bot instance
+ * @param {object} assertion Assertion definition
+ * @param {object} [context={}] Execution context for dynamic resolution
  * @returns {Promise<{
  *   passed: boolean,
  *   status: 'verified'|'failed'|'unknown',
@@ -753,7 +753,7 @@ function evaluateBotPosition(bot, assertion) {
  *   actual: any,
  *   expected: any,
  *   message: string|null
- * }>} Résultat de l'assertion
+ * }>} Assertion evaluation result
  */
 async function evaluateAssertion(bot, assertion, context = {}) {
   if (!assertion || typeof assertion !== 'object') {
@@ -885,18 +885,11 @@ async function evaluateAssertion(bot, assertion, context = {}) {
 }
 
 /**
- * Évaluer un tableau de préconditions avant l'exécution d'une procédure
- * @param {object} bot Instance du bot Mineflayer
- * @param {Array<object>} preconditions Définitions des préconditions
- * @param {object} [context={}] Contexte d'exécution
- * @returns {Promise<{ success: boolean, reason: string, data: object, error: string|null }>}
- */
-/**
- * Évaluer un lot d'assertions en parallèle et classer les résultats obtenus
- * @param {object} bot Instance du bot Mineflayer
- * @param {Array<object>} assertions Liste des assertions à vérifier
- * @param {object} context Contexte d'exécution
- * @returns {Promise<{ passed: Array<object>, failed: Array<object>, unknown: Array<object> }>} Résultats classés
+ * Evaluate a batch of assertions in parallel and classify the results
+ * @param {object} bot Mineflayer bot instance
+ * @param {Array<object>} assertions List of assertions to check
+ * @param {object} context Execution context
+ * @returns {Promise<{ passed: Array<object>, failed: Array<object>, unknown: Array<object> }>} Classified results
  */
 async function evaluateAssertionBatch(bot, assertions, context) {
   const outcomes = await Promise.all(
@@ -921,11 +914,11 @@ async function evaluateAssertionBatch(bot, assertions, context) {
 }
 
 /**
- * Évaluer un tableau de préconditions déclarées avant l'exécution d'une procédure
- * @param {object} bot Instance du bot Mineflayer
- * @param {Array<object>} preconditions Définitions des préconditions
- * @param {object} [context={}] Contexte d'exécution
- * @returns {Promise<{ success: boolean, reason: string, data: object, error: string|null }>}
+ * Evaluate an array of declared preconditions before running a procedure
+ * @param {object} bot Mineflayer bot instance
+ * @param {Array<object>} preconditions Precondition definitions
+ * @param {object} [context={}] Execution context
+ * @returns {Promise<{ success: boolean, reason: string, data: object, error: string|null }>} Precondition check result
  */
 async function evaluatePreconditions(bot, preconditions, context = {}) {
   if (!Array.isArray(preconditions) || preconditions.length === 0) {
@@ -953,11 +946,11 @@ async function evaluatePreconditions(bot, preconditions, context = {}) {
 }
 
 /**
- * Évaluer un tableau de postconditions déclarées après l'exécution d'une procédure
- * @param {object} bot Instance du bot Mineflayer
- * @param {Array<object>} postconditions Définitions des postconditions
- * @param {object} [context={}] Contexte d'exécution
- * @returns {Promise<{ success: boolean, reason: string, data: object, error: string|null }>}
+ * Evaluate an array of declared postconditions after running a procedure
+ * @param {object} bot Mineflayer bot instance
+ * @param {Array<object>} postconditions Postcondition definitions
+ * @param {object} [context={}] Execution context
+ * @returns {Promise<{ success: boolean, reason: string, data: object, error: string|null }>} Postcondition check result
  */
 async function evaluatePostconditions(bot, postconditions, context = {}) {
   if (!Array.isArray(postconditions) || postconditions.length === 0) {
@@ -988,10 +981,10 @@ async function evaluatePostconditions(bot, postconditions, context = {}) {
 }
 
 /**
- * Extraire la nature et la cible d'un objectif initial sous forme structurée
- * @param {string|object} rawObjective Objectif initial fourni
- * @param {object} [procedure=null] Procédure évaluée
- * @returns {{ kind: string, target: string|null, count: number, destination?: string, position?: object }|null}
+ * Extract the kind and target of an initial objective into structured form
+ * @param {string|object} rawObjective Raw initial objective
+ * @param {object} [procedure=null] Evaluated procedure
+ * @returns {{ kind: string, target: string|null, count: number, destination?: string, position?: object }|null} Structured objective descriptor
  */
 function parseObjectiveDescriptor(rawObjective, procedure = null) {
   let source = rawObjective;
@@ -1060,10 +1053,10 @@ function parseObjectiveDescriptor(rawObjective, procedure = null) {
 }
 
 /**
- * Évaluer de manière indépendante si l'objectif initial du bot est réellement atteint dans Minecraft
- * @param {object} bot Instance du bot Mineflayer
- * @param {string|object} rawObjective Objectif initial demandé
- * @param {object} [options={}] Contexte et options d'évaluation
+ * Independently verify whether the initial bot objective is actually achieved in Minecraft
+ * @param {object} bot Mineflayer bot instance
+ * @param {string|object} rawObjective Requested initial objective
+ * @param {object} [options={}] Evaluation context and options
  * @returns {Promise<{
  *   achieved: boolean,
  *   partiallyAchieved: boolean,
@@ -1073,7 +1066,7 @@ function parseObjectiveDescriptor(rawObjective, procedure = null) {
  *   actual: any,
  *   expected: any,
  *   message: string|null
- * }>} Verdict indépendant sur l'objectif
+ * }>} Independent verdict on the objective
  */
 async function evaluateObjective(bot, rawObjective, options = {}) {
   const descriptor = parseObjectiveDescriptor(rawObjective, options.procedure || null);
@@ -1243,9 +1236,9 @@ async function evaluateObjective(bot, rawObjective, options = {}) {
 }
 
 /**
- * Extraire le tableau des étapes exécutées depuis une trace d'exécution
- * @param {object} trace Trace d'exécution brute ou normalisée
- * @returns {Array<object>} Tableau des étapes
+ * Extract the array of executed steps from an execution trace
+ * @param {object} trace Raw or normalized execution trace
+ * @returns {Array<object>} Array of step entries
  */
 function extractTraceSteps(trace) {
   if (Array.isArray(trace?.steps)) {
@@ -1255,10 +1248,10 @@ function extractTraceSteps(trace) {
 }
 
 /**
- * Détecter les contradictions entre les affirmations de la trace du Runner et l'état réel de Minecraft
- * @param {object} bot Instance du bot Mineflayer
- * @param {object} executionTrace Trace d'exécution issue du Runner
- * @returns {Array<{ stepId: string, action: string, code: string, message: string }>} Liste des contradictions détectées
+ * Detect contradictions between claims in the Runner trace and real Minecraft world state
+ * @param {object} bot Mineflayer bot instance
+ * @param {object} executionTrace Execution trace produced by the Runner
+ * @returns {Array<{ stepId: string, action: string, code: string, message: string }>} List of detected contradictions
  */
 function detectTraceContradictions(bot, executionTrace) {
   const contradictions = [];
@@ -1362,10 +1355,10 @@ function detectTraceContradictions(bot, executionTrace) {
 }
 
 /**
- * Déterminer si un échec est imputable à un manque de ressources plutôt qu'à un défaut intrinsèque de la procédure
- * @param {object} executionTrace Trace ou résultat d'exécution du Runner
- * @param {Array<object>} failedConditions Conditions en échec
- * @returns {boolean} Vrai si l'échec provient d'un manque de ressources
+ * Determine whether a failure is due to missing resources rather than a procedure defect
+ * @param {object} executionTrace Runner execution trace or result
+ * @param {Array<object>} failedConditions Failed condition checks
+ * @returns {boolean} True when the failure stems from resource shortage
  */
 function detectResourceShortage(executionTrace, failedConditions = []) {
   if (!executionTrace) return false;
@@ -1393,13 +1386,13 @@ function detectResourceShortage(executionTrace, failedConditions = []) {
 }
 
 /**
- * Calculer le score de confiance objectif uniquement à partir des observations vérifiables et de la cohérence
- * @param {object} params Paramètres de calcul de confiance
- * @param {number} params.verifiedCount Nombre de faits vérifiés avec succès
- * @param {number} params.failedCount Nombre de conditions vérifiables en échec
- * @param {number} params.unknownCount Nombre d'observations manquantes ou non vérifiables
- * @param {number} params.contradictionsCount Nombre de contradictions entre la trace et l'état réel
- * @returns {number} Score de confiance borné entre 0 et 1
+ * Compute an objective confidence score strictly from verifiable observations and consistency
+ * @param {object} params Confidence calculation parameters
+ * @param {number} params.verifiedCount Number of verified facts
+ * @param {number} params.failedCount Number of failed verifiable conditions
+ * @param {number} params.unknownCount Number of missing or unverifiable observations
+ * @param {number} params.contradictionsCount Number of contradictions between trace and world state
+ * @returns {number} Confidence score clamped between 0 and 1
  */
 function computeEvaluationConfidence({
   verifiedCount = 0,
@@ -1428,15 +1421,15 @@ function computeEvaluationConfidence({
 }
 
 /**
- * Évaluer rigoureusement le résultat d'exécution d'une procédure sans modifier son statut en mémoire
- * @param {object} bot Instance du bot Mineflayer
- * @param {object} procedure Définition de la procédure évaluée
- * @param {object} executionTrace Trace ou résultat d'exécution produit par le Runner
- * @param {object} [options={}] Options d'évaluation
- * @param {string|object} [options.objective=null] Objectif initial du bot
- * @param {object} [options.state=null] État global optionnel du bot
- * @param {number} [options.initialObjectiveCount=0] Quantité initiale possédée avant l'exécution
- * @param {object} [options.context={}] Contexte additionnel pour la résolution dynamique
+ * Rigorously evaluate a procedure execution result without mutating its memory status
+ * @param {object} bot Mineflayer bot instance
+ * @param {object} procedure Evaluated procedure definition
+ * @param {object} executionTrace Execution trace or result produced by the Runner
+ * @param {object} [options={}] Evaluation options
+ * @param {string|object} [options.objective=null] Initial bot objective
+ * @param {object} [options.state=null] Optional global bot state
+ * @param {number} [options.initialObjectiveCount=0] Initial item count held before execution
+ * @param {object} [options.context={}] Additional context for dynamic resolution
  * @returns {Promise<{
  *   success: boolean,
  *   reason: string,
@@ -1455,7 +1448,7 @@ function computeEvaluationConfidence({
  *     confidence: number
  *   },
  *   error: string|null
- * }>} Résultat complet d'évaluation
+ * }>} Complete evaluation result
  */
 async function evaluateProcedureExecution(bot, procedure, executionTrace, options = {}) {
   const procedureId = procedure?.id || executionTrace?.procedureId || 'unknown_procedure';

@@ -26,18 +26,18 @@ const DEFAULT_DEPRECATION_POLICY = Object.freeze({
 });
 
 /**
- * Retirer les suffixes de version ou d'expérimentation d'un identifiant de procédure
- * @param {string} id Identifiant à nettoyer
- * @returns {string} Identifiant racine
+ * Strip version or experimental suffixes from a procedure identifier
+ * @param {string} id Identifier to normalize
+ * @returns {string} Root identifier
  */
 function stripVersionSuffix(id) {
   return String(id || '').replace(/_v\d+$/, '').replace(/_exp_\d+$/, '');
 }
 
 /**
- * Générer un identifiant unique d'exécution pour prévenir les doubles comptabilisations
- * @param {string} [procedureId='proc'] Identifiant de la procédure exécutée
- * @returns {string} Identifiant d'exécution unique
+ * Generate a unique execution identifier to prevent double counting
+ * @param {string} [procedureId='proc'] Executed procedure identifier
+ * @returns {string} Unique execution identifier
  */
 function generateExecutionId(procedureId = 'proc') {
   const randomPart = crypto.randomUUID().slice(0, 8);
@@ -45,9 +45,9 @@ function generateExecutionId(procedureId = 'proc') {
 }
 
 /**
- * Résumer les étapes d'une trace d'exécution pour le calcul de signature de scénario
- * @param {object} executionTrace Trace du Runner
- * @returns {Array<object>} Étapes résumées
+ * Summarize execution trace steps for scenario signature computation
+ * @param {object} executionTrace Runner trace
+ * @returns {Array<object>} Summarized steps
  */
 function summarizeTraceStepsForScenario(executionTrace) {
   const steps = Array.isArray(executionTrace?.steps) ? executionTrace.steps : [];
@@ -60,11 +60,11 @@ function summarizeTraceStepsForScenario(executionTrace) {
 }
 
 /**
- * Calculer une empreinte de scénario pour mesurer l'indépendance entre plusieurs exécutions
- * @param {object} [executionTrace={}] Trace du Runner
- * @param {object} [evaluation={}] Résultat de l'Evaluator
- * @param {object} [context={}] Contexte additionnel de l'exécution
- * @returns {string} Clé de scénario normalisée
+ * Compute a scenario fingerprint to measure independence across executions
+ * @param {object} [executionTrace={}] Runner trace
+ * @param {object} [evaluation={}] Evaluator result
+ * @param {object} [context={}] Additional execution context
+ * @returns {string} Normalized scenario key
  */
 function computeScenarioSignature(executionTrace = {}, evaluation = {}, context = {}) {
   const explicitScenario = context.scenarioId || executionTrace.scenarioId;
@@ -86,9 +86,9 @@ function computeScenarioSignature(executionTrace = {}, evaluation = {}, context 
 }
 
 /**
- * Vérifier si une évaluation correspond à un cas inconclusif faute d'observabilité
- * @param {object} evaluation Données d'évaluation issues de l'Evaluator
- * @returns {boolean} Vrai si le résultat est inconclusif
+ * Check whether an evaluation is inconclusive due to lack of observability
+ * @param {object} evaluation Evaluation data from the Evaluator
+ * @returns {boolean} True when the result is inconclusive
  */
 function isEvaluationInconclusive(evaluation) {
   if (evaluation.status === 'inconclusive') return true;
@@ -100,10 +100,10 @@ function isEvaluationInconclusive(evaluation) {
 }
 
 /**
- * Classifier précisément la cause d'un échec à partir de la trace et de l'évaluation
- * @param {object} [evaluation={}] Données d'évaluation issues de l'Evaluator
- * @param {object} [executionTrace={}] Trace d'exécution issue du Runner
- * @returns {string|null} Catégorie d'échec ou null en cas de réussite complète
+ * Accurately classify the failure cause from the trace and evaluation
+ * @param {object} [evaluation={}] Evaluation data from the Evaluator
+ * @param {object} [executionTrace={}] Execution trace from the Runner
+ * @returns {string|null} Failure category or null on complete success
  */
 function classifyFailureCause(evaluation = {}, executionTrace = {}) {
   if (!evaluation || typeof evaluation !== 'object') {
@@ -127,9 +127,9 @@ function classifyFailureCause(evaluation = {}, executionTrace = {}) {
 }
 
 /**
- * Extraire la liste normalisée des étapes exécutées depuis une trace brute
- * @param {object} normalizedTrace Trace d'exécution normalisée
- * @returns {Array<object>} Tableau des traces d'étapes
+ * Extract the normalized list of executed steps from a raw trace
+ * @param {object} normalizedTrace Normalized execution trace
+ * @returns {Array<object>} Array of step trace objects
  */
 function extractStepTraces(normalizedTrace) {
   if (Array.isArray(normalizedTrace.steps)) return normalizedTrace.steps;
@@ -138,11 +138,11 @@ function extractStepTraces(normalizedTrace) {
 }
 
 /**
- * Construire le résumé de la trace d'exécution pour l'enregistrement du cycle de vie
- * @param {object} normalizedTrace Trace normalisée du Runner
- * @param {object} normalizedEval Évaluation normalisée de l'Evaluator
- * @param {Array<object>} steps Étapes extraites
- * @returns {object} Résumé structuré de la trace
+ * Build the execution trace summary for lifecycle history recording
+ * @param {object} normalizedTrace Normalized Runner trace
+ * @param {object} normalizedEval Normalized Evaluator output
+ * @param {Array<object>} steps Extracted steps
+ * @returns {object} Structured trace summary
  */
 function buildTraceSummaryObject(normalizedTrace, normalizedEval, steps) {
   const failedStep = steps.find(s => s && !s.success) || null;
@@ -161,19 +161,19 @@ function buildTraceSummaryObject(normalizedTrace, normalizedEval, steps) {
 }
 
 /**
- * Copier un tableau de conditions d'évaluation ou retourner un tableau vide
- * @param {any} arr Valeur candidate
- * @returns {Array<object>} Tableau cloné
+ * Shallow-clone an array of evaluation conditions or return an empty array
+ * @param {any} arr Candidate value
+ * @returns {Array<object>} Cloned array
  */
 function cloneConditionArray(arr) {
   return Array.isArray(arr) ? [...arr] : [];
 }
 
 /**
- * Construire le résumé des faits vérifiés et conditions d'évaluation
- * @param {object} normalizedEval Évaluation normalisée de l'Evaluator
- * @param {boolean} isSuccess Indicateur de réussite globale
- * @returns {object} Résumé structuré de l'évaluation
+ * Build the summary of verified facts and evaluation conditions
+ * @param {object} normalizedEval Normalized Evaluator output
+ * @param {boolean} isSuccess Global success indicator
+ * @returns {object} Structured evaluation summary
  */
 function buildEvaluationSummaryObject(normalizedEval, isSuccess) {
   const verifiedFacts = cloneConditionArray(normalizedEval.verifiedFacts);
@@ -202,13 +202,13 @@ function buildEvaluationSummaryObject(normalizedEval, isSuccess) {
 }
 
 /**
- * Construire un enregistrement d'évaluation normalisé et horodaté pour l'historique
- * @param {object} params Paramètres d'enregistrement
- * @param {object} params.procedure Procédure concernée
- * @param {object} [params.executionTrace={}] Trace du Runner
- * @param {object} [params.evaluation={}] Résultat de l'Evaluator
- * @param {object} [params.context={}] Contexte d'exécution optionnel
- * @returns {object} Entrée d'historique structurée
+ * Build a normalized, timestamped evaluation record for history storage
+ * @param {object} params Recording parameters
+ * @param {object} params.procedure Target procedure
+ * @param {object} [params.executionTrace={}] Runner trace
+ * @param {object} [params.evaluation={}] Evaluator result
+ * @param {object} [params.context={}] Optional execution context
+ * @returns {object} Structured history entry
  */
 function buildEvaluationRecord({
   procedure,
@@ -255,10 +255,10 @@ function buildEvaluationRecord({
 }
 
 /**
- * Vérifier si une entrée d'historique satisfait tous les critères d'une réussite qualifiée
- * @param {object} entry Entrée d'historique d'évaluation
- * @param {number} minEvaluationConfidence Confiance minimale exigée
- * @returns {boolean} Vrai si la réussite est qualifiée
+ * Check whether a history entry satisfies all criteria for a qualified success
+ * @param {object} entry Evaluation history entry
+ * @param {number} minEvaluationConfidence Minimum required confidence score
+ * @returns {boolean} True when the success is qualified
  */
 function isQualifiedSuccessEntry(entry, minEvaluationConfidence) {
   const evalSum = entry.evaluationSummary || {};
@@ -274,16 +274,16 @@ function isQualifiedSuccessEntry(entry, minEvaluationConfidence) {
 }
 
 /**
- * Évaluer l'éligibilité d'une procédure expérimentale à la promotion vers le statut validé
- * @param {Array<object>} [evaluationHistory=[]] Historique des évaluations de la procédure
- * @param {object} [policy={}] Politique de promotion personnalisée
+ * Evaluate whether an experimental procedure is eligible for promotion to validated status
+ * @param {Array<object>} [evaluationHistory=[]] Procedure evaluation history
+ * @param {object} [policy={}] Custom promotion policy
  * @returns {{
  *   eligible: boolean,
  *   qualifiedSuccessCount: number,
  *   distinctScenarioCount: number,
  *   effectiveConfidence: number,
  *   reasons: string[]
- * }} Verdict détaillé d'éligibilité à la promotion
+ * }} Detailed promotion eligibility verdict
  */
 function evaluatePromotionEligibility(evaluationHistory = [], policy = {}) {
   const cfg = { ...DEFAULT_PROMOTION_POLICY, ...policy };
@@ -339,9 +339,9 @@ function evaluatePromotionEligibility(evaluationHistory = [], policy = {}) {
 }
 
 /**
- * Compter le nombre d'échecs pénalisables consécutifs en fin d'historique
- * @param {Array<object>} history Historique des évaluations
- * @returns {number} Nombre d'échecs pénalisables consécutifs
+ * Count consecutive penalizable failures at the tail of evaluation history
+ * @param {Array<object>} history Evaluation history
+ * @returns {number} Number of consecutive penalizable failures
  */
 function countTrailingPenalizableFailures(history) {
   let count = 0;
@@ -360,9 +360,9 @@ function countTrailingPenalizableFailures(history) {
 }
 
 /**
- * Analyser l'historique d'échecs pour déterminer prudemment si une procédure doit être candidate à la dépréciation
- * @param {Array<object>} [evaluationHistory=[]] Historique des évaluations
- * @param {object} [policy={}] Politique de dépréciation
+ * Analyze failure history conservatively to determine whether a procedure is a deprecation candidate
+ * @param {Array<object>} [evaluationHistory=[]] Evaluation history
+ * @param {object} [policy={}] Deprecation policy
  * @returns {{
  *   deprecationCandidate: boolean,
  *   shouldDeprecate: boolean,
@@ -372,7 +372,7 @@ function countTrailingPenalizableFailures(history) {
  *   resourceShortageFailures: number,
  *   effectiveConfidence: number,
  *   reasons: string[]
- * }} Analyse de dépréciation
+ * }} Deprecation analysis result
  */
 function analyzeDeprecationRisk(evaluationHistory = [], policy = {}) {
   const cfg = { ...DEFAULT_DEPRECATION_POLICY, ...policy };
@@ -437,12 +437,12 @@ function analyzeDeprecationRisk(evaluationHistory = [], policy = {}) {
 }
 
 /**
- * Déterminer le prochain statut de cycle de vie d'une procédure après analyse
- * @param {string} currentStatus Statut actuel de la procédure
- * @param {object} promotionAnalysis Résultat d'éligibilité à la promotion
- * @param {object} deprecationAnalysis Résultat d'analyse de dépréciation
- * @param {object} options Options de protection et de dépréciation
- * @returns {{ nextStatus: string, promoted: boolean, deprecated: boolean }} Transition de statut calculée
+ * Determine the next lifecycle status of a procedure after analysis
+ * @param {string} currentStatus Current procedure status
+ * @param {object} promotionAnalysis Promotion eligibility result
+ * @param {object} deprecationAnalysis Deprecation analysis result
+ * @param {object} options Protection and deprecation options
+ * @returns {{ nextStatus: string, promoted: boolean, deprecated: boolean }} Computed status transition
  */
 function resolveNextLifecycleStatus(currentStatus, promotionAnalysis, deprecationAnalysis, options) {
   if (currentStatus === 'experimental' && promotionAnalysis.eligible) {
@@ -461,10 +461,10 @@ function resolveNextLifecycleStatus(currentStatus, promotionAnalysis, deprecatio
 }
 
 /**
- * Calculer les compteurs et la répartition d'échecs mis à jour après une évaluation
- * @param {object} metadata Métadonnées actuelles de la procédure
- * @param {object} finalRecord Enregistrement d'évaluation courant
- * @returns {object} Compteurs et score de confiance mis à jour
+ * Compute updated execution counters and failure breakdown after an evaluation
+ * @param {object} metadata Current procedure metadata
+ * @param {object} finalRecord Current evaluation record
+ * @returns {object} Updated counters and confidence score
  */
 function computeUpdatedExecutionCounters(metadata, finalRecord) {
   const nextBreakdown = {
@@ -500,10 +500,10 @@ function computeUpdatedExecutionCounters(metadata, finalRecord) {
 }
 
 /**
- * Appliquer un enregistrement d'évaluation au cycle de vie d'une procédure sans double comptabilisation
- * @param {object} procedure Objet procédure à mettre à jour
- * @param {object} evaluationInput Résultat de l'Evaluator ou enregistrement structuré
- * @param {object} [options={}] Trace du Runner et options de politique de cycle de vie
+ * Apply an evaluation record to a procedure lifecycle without double counting
+ * @param {object} procedure Procedure object to update
+ * @param {object} evaluationInput Evaluator output or structured record
+ * @param {object} [options={}] Runner trace and lifecycle policy options
  * @returns {{
  *   updatedProcedure: object,
  *   record: object,
@@ -512,7 +512,7 @@ function computeUpdatedExecutionCounters(metadata, finalRecord) {
  *   deprecated: boolean,
  *   promotionAnalysis: object,
  *   deprecationAnalysis: object
- * }} Résultat complet de l'évolution de la procédure
+ * }} Complete procedure lifecycle evolution result
  */
 function applyEvaluationToLifecycle(procedure, evaluationInput, options = {}) {
   if (!procedure || typeof procedure !== 'object') {
@@ -607,9 +607,9 @@ function applyEvaluationToLifecycle(procedure, evaluationInput, options = {}) {
 }
 
 /**
- * Formater le message de limitation associé à une entrée d'échec
- * @param {object} entry Entrée d'évaluation en échec
- * @returns {string|null} Description de la limitation ou null
+ * Format the limitation message associated with a failed history entry
+ * @param {object} entry Failed evaluation entry
+ * @returns {string|null} Limitation description or null
  */
 function formatLimitationMessage(entry) {
   if (!entry || entry.success) return null;
@@ -634,10 +634,10 @@ function formatLimitationMessage(entry) {
 }
 
 /**
- * Extraire les limites connues d'une procédure à partir de son historique d'évaluations
- * @param {Array<object>} [evaluationHistory=[]] Historique des évaluations
- * @param {object} [procedure=null] Définition de la procédure
- * @returns {Array<string>} Liste synthétique des limites identifiées
+ * Extract known limitations of a procedure from its evaluation history
+ * @param {Array<object>} [evaluationHistory=[]] Evaluation history
+ * @param {object} [procedure=null] Procedure definition
+ * @returns {Array<string>} Concise list of identified limitations
  */
 function extractKnownLimitations(evaluationHistory = [], procedure = null) {
   const initial = Array.isArray(procedure?.metadata?.knownLimitations) ? procedure.metadata.knownLimitations : [];
@@ -652,11 +652,11 @@ function extractKnownLimitations(evaluationHistory = [], procedure = null) {
 }
 
 /**
- * Attribuer un identifiant de version libre à partir d'un candidat et d'un ensemble d'identifiants occupés
- * @param {string} baseVersionedId Identifiant versionné candidat
- * @param {Set<string>} taken Ensemble des identifiants déjà attribués
- * @param {Function|null} uniqueIdGenerator Fonction optionnelle de génération d'identifiant
- * @returns {string} Identifiant libre
+ * Assign a free versioned identifier from a candidate ID and a set of taken IDs
+ * @param {string} baseVersionedId Candidate versioned identifier
+ * @param {Set<string>} taken Set of already assigned identifiers
+ * @param {Function|null} uniqueIdGenerator Optional identifier generator function
+ * @returns {string} Available identifier
  */
 function resolveAvailableVersionId(baseVersionedId, taken, uniqueIdGenerator) {
   if (!taken.has(baseVersionedId)) return baseVersionedId;
@@ -671,12 +671,12 @@ function resolveAvailableVersionId(baseVersionedId, taken, uniqueIdGenerator) {
 }
 
 /**
- * Créer une nouvelle version expérimentale liée à une procédure d'origine sans jamais l'écraser
- * @param {object} baseProcedure Procédure parente (souvent validée)
- * @param {object} [candidateChanges={}] Nouvelles étapes, préconditions ou paramètres proposés
- * @param {Function|null} [uniqueIdGenerator=null] Fonction de génération d'identifiant unique
- * @param {Set<string>|Array<string>} [existingIds=[]] Ensemble des identifiants existants
- * @returns {object} Nouvelle procédure versionnée avec statut expérimental et lignée
+ * Create a new experimental version linked to an origin procedure without overwriting it
+ * @param {object} baseProcedure Parent procedure (often validated)
+ * @param {object} [candidateChanges={}] Proposed new steps, preconditions, or parameters
+ * @param {Function|null} [uniqueIdGenerator=null] Unique identifier generator function
+ * @param {Set<string>|Array<string>} [existingIds=[]] Set of existing identifiers
+ * @returns {object} New versioned procedure with experimental status and lineage
  */
 function createVersionedProcedure(baseProcedure, candidateChanges = {}, uniqueIdGenerator = null, existingIds = []) {
   if (!baseProcedure || typeof baseProcedure !== 'object' || !baseProcedure.id) {
@@ -735,9 +735,9 @@ function createVersionedProcedure(baseProcedure, candidateChanges = {}, uniqueId
 }
 
 /**
- * Calculer la durée moyenne des exécutions réussies d'une procédure
- * @param {object} proc Objet procédure
- * @returns {number} Durée moyenne en millisecondes ou Infinity si aucune mesure
+ * Compute average duration across successful executions of a procedure
+ * @param {object} proc Procedure object
+ * @returns {number} Average duration in milliseconds, or Infinity when unavailable
  */
 function computeAverageSuccessDuration(proc) {
   const hist = Array.isArray(proc.metadata?.evaluationHistory)
@@ -749,9 +749,9 @@ function computeAverageSuccessDuration(proc) {
 }
 
 /**
- * Comparer les performances de deux versions d'une même procédure
- * @param {object} versionA Première version (ex: v1 validée)
- * @param {object} versionB Seconde version (ex: v2 expérimentale)
+ * Compare performance between two versions of the same procedure
+ * @param {object} versionA First version (e.g. validated v1)
+ * @param {object} versionB Second version (e.g. experimental v2)
  * @returns {{
  *   preferred: object,
  *   fallback: object,
@@ -766,7 +766,7 @@ function computeAverageSuccessDuration(proc) {
  *     avgDurationDeltaMs: number,
  *     candidateOutperforms: boolean
  *   }
- * }} Résultat comparatif et recommandation
+ * }} Comparison metrics and recommendation
  */
 function compareProcedureVersions(versionA, versionB) {
   if (!versionA || !versionB) {
@@ -815,10 +815,10 @@ function compareProcedureVersions(versionA, versionB) {
 }
 
 /**
- * Vérifier si une procédure correspond à l'objectif recherché pour la synthèse de connaissances
- * @param {object} proc Procédure à tester
- * @param {string} cleanObj Objectif nettoyé en minuscules
- * @returns {boolean} Vrai si la procédure correspond
+ * Check whether a procedure matches the target objective for knowledge synthesis
+ * @param {object} proc Procedure to test
+ * @param {string} cleanObj Lowercase trimmed objective string
+ * @returns {boolean} True when the procedure matches
  */
 function matchesKnowledgeObjective(proc, cleanObj) {
   if (!proc) return false;
@@ -837,9 +837,9 @@ function matchesKnowledgeObjective(proc, cleanObj) {
 }
 
 /**
- * Collecter les échecs passés d'une procédure sous forme d'entrées synthétiques
- * @param {object} proc Procédure analysée
- * @returns {Array<object>} Liste des échecs formatés
+ * Collect past failures of a procedure into summary entries
+ * @param {object} proc Analyzed procedure
+ * @returns {Array<object>} List of formatted failure entries
  */
 function collectPastFailuresForProcedure(proc) {
   const history = proc.metadata?.evaluationHistory || [];
@@ -859,8 +859,8 @@ function collectPastFailuresForProcedure(proc) {
 }
 
 /**
- * Agréger les préconditions, limites et échecs passés d'une collection de procédures
- * @param {Array<object>} matching Procédures retenues
+ * Aggregate preconditions, known limitations, and past failures across a collection of procedures
+ * @param {Array<object>} matching Selected matching procedures
  * @returns {{
  *   totalExecutions: number,
  *   totalSuccesses: number,
@@ -868,7 +868,7 @@ function collectPastFailuresForProcedure(proc) {
  *   usualPreconditions: Array<object>,
  *   knownLimitations: Array<string>,
  *   pastFailures: Array<object>
- * }} Données agrégées
+ * }} Aggregated statistics and insights
  */
 function aggregateHistoricalKnowledge(matching) {
   let totalExecutions = 0;
@@ -904,9 +904,9 @@ function aggregateHistoricalKnowledge(matching) {
 }
 
 /**
- * Trier un tableau de procédures par score de confiance effectif décroissant
- * @param {Array<object>} arr Tableau de procédures
- * @returns {Array<object>} Tableau trié
+ * Sort an array of procedures in descending order of effective confidence
+ * @param {Array<object>} arr Procedure array
+ * @returns {Array<object>} Sorted array
  */
 function sortProceduresByQuality(arr) {
   return [...arr].sort((a, b) => {
@@ -918,9 +918,9 @@ function sortProceduresByQuality(arr) {
 }
 
 /**
- * Synthétiser toutes les connaissances procédurales disponibles pour un objectif ou l'ensemble de la mémoire
- * @param {Array<object>} [procedures=[]] Liste des procédures connues en mémoire
- * @param {string|null} [objective=null] Objectif optionnel à filtrer
+ * Synthesize all available procedural knowledge for a given objective or the entire memory store
+ * @param {Array<object>} [procedures=[]] List of procedures known in memory
+ * @param {string|null} [objective=null] Optional objective filter
  * @returns {{
  *   objective: string|null,
  *   validatedProcedures: Array<object>,
@@ -934,7 +934,7 @@ function sortProceduresByQuality(arr) {
  *   knownLimitations: Array<string>,
  *   pastFailures: Array<object>,
  *   reusableSteps: Array<object>
- * }} Base de connaissances consolidée pour le Manager et le Generator
+ * }} Consolidated knowledge base for Manager and Generator
  */
 function buildProceduralKnowledgeSummary(procedures = [], objective = null) {
   const list = Array.isArray(procedures) ? procedures : [];

@@ -24,12 +24,19 @@ function createChatQueue(send, options = {}) {
   let lastSentAt = -Infinity;
   let timer = null;
 
+  /**
+   * Send one chat line immediately and update queue statistics
+   * @param {string} text Outgoing chat line
+   */
   function deliver(text) {
     send(text);
     lastSentAt = Date.now();
     stats.sent += 1;
   }
 
+  /**
+   * Flush queued chat messages while respecting anti-spam spacing and age limits
+   */
   function pump() {
     timer = null;
     const now = Date.now();

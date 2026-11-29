@@ -6,23 +6,23 @@ const { validateProcedureSchema } = require('./schema');
 const DEFAULT_STORAGE_DIR = path.resolve(process.cwd(), 'data/procedures');
 
 /**
- * Résoudre le chemin complet du fichier JSON d'une procédure
- * @param {string} procedureId Identifiant de la procédure
- * @param {string} [storageDir=DEFAULT_STORAGE_DIR] Répertoire de stockage
- * @returns {string} Chemin absolu du fichier
+ * Resolve the full JSON file path for a procedure
+ * @param {string} procedureId Procedure identifier
+ * @param {string} [storageDir=DEFAULT_STORAGE_DIR] Storage directory
+ * @returns {string} Absolute file path
  */
 function getProcedurePath(procedureId, storageDir = DEFAULT_STORAGE_DIR) {
   return path.join(storageDir, `${procedureId}.json`);
 }
 
 /**
- * Persister une définition de procédure sur disque au format JSON avec protection des procédures validées
- * @param {object} procedure Objet procédure à sauvegarder
- * @param {string} [storageDir=DEFAULT_STORAGE_DIR] Répertoire cible
- * @param {object} [options={}] Options de sauvegarde et de protection
- * @param {boolean} [options.preventOverwrite=false] Interdire tout écrasement d'un fichier existant
- * @param {boolean} [options.allowOverwriteValidated=false] Autoriser explicitement le remplacement d'une procédure validée
- * @returns {Promise<{ success: boolean, reason: string, data: object|null, error: string|null }>} Résultat de sauvegarde
+ * Persist a procedure definition to disk as JSON while protecting validated procedures
+ * @param {object} procedure Procedure object to save
+ * @param {string} [storageDir=DEFAULT_STORAGE_DIR] Target directory
+ * @param {object} [options={}] Save and overwrite-protection options
+ * @param {boolean} [options.preventOverwrite=false] Reject overwriting an existing file
+ * @param {boolean} [options.allowOverwriteValidated=false] Explicitly allow replacing a validated procedure
+ * @returns {Promise<{ success: boolean, reason: string, data: object|null, error: string|null }>} Save result
  */
 async function saveProcedure(procedure, storageDir = DEFAULT_STORAGE_DIR, options = {}) {
   const schemaValidation = validateProcedureSchema(procedure);
@@ -76,10 +76,10 @@ async function saveProcedure(procedure, storageDir = DEFAULT_STORAGE_DIR, option
 }
 
 /**
- * Charger et valider une procédure depuis le disque par son identifiant
- * @param {string} procedureId Identifiant de la procédure à charger
- * @param {string} [storageDir=DEFAULT_STORAGE_DIR] Répertoire source
- * @returns {Promise<{ success: boolean, reason: string, data: object|null, error: string|null }>} Résultat de chargement
+ * Load and validate a procedure from disk by identifier
+ * @param {string} procedureId Procedure identifier to load
+ * @param {string} [storageDir=DEFAULT_STORAGE_DIR] Source directory
+ * @returns {Promise<{ success: boolean, reason: string, data: object|null, error: string|null }>} Load result
  */
 async function loadProcedure(procedureId, storageDir = DEFAULT_STORAGE_DIR) {
   const targetPath = getProcedurePath(procedureId, storageDir);
@@ -107,9 +107,9 @@ async function loadProcedure(procedureId, storageDir = DEFAULT_STORAGE_DIR) {
 }
 
 /**
- * Énumérer et charger toutes les procédures valides stockées dans un répertoire
- * @param {string} [storageDir=DEFAULT_STORAGE_DIR] Répertoire source
- * @returns {Promise<{ success: boolean, reason: string, data: object|null, error: string|null }>} Liste des procédures
+ * Enumerate and load all valid procedures stored in a directory
+ * @param {string} [storageDir=DEFAULT_STORAGE_DIR] Source directory
+ * @returns {Promise<{ success: boolean, reason: string, data: object|null, error: string|null }>} Loaded procedures list
  */
 async function listProcedures(storageDir = DEFAULT_STORAGE_DIR) {
   try {
@@ -141,10 +141,10 @@ async function listProcedures(storageDir = DEFAULT_STORAGE_DIR) {
 }
 
 /**
- * Supprimer le fichier d'une procédure sur le disque
- * @param {string} procedureId Identifiant de la procédure à supprimer
- * @param {string} [storageDir=DEFAULT_STORAGE_DIR] Répertoire cible
- * @returns {Promise<{ success: boolean, reason: string, data: object|null, error: string|null }>} Résultat de suppression
+ * Delete a procedure file from disk
+ * @param {string} procedureId Procedure identifier to delete
+ * @param {string} [storageDir=DEFAULT_STORAGE_DIR] Target directory
+ * @returns {Promise<{ success: boolean, reason: string, data: object|null, error: string|null }>} Deletion result
  */
 async function deleteProcedure(procedureId, storageDir = DEFAULT_STORAGE_DIR) {
   const targetPath = getProcedurePath(procedureId, storageDir);

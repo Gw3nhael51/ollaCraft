@@ -75,10 +75,10 @@ const PICKAXE_TIER_TOOLS = [
 ];
 
 /**
- * Normaliser le nom d'un ingrédient pour les ressources génériques de bois
- * @param {string} rawName Nom brut de l'item
- * @param {string} targetName Nom de l'item fabriqué
- * @returns {string} Nom normalisé
+ * Normalize an ingredient name for generic wood resources
+ * @param {string} rawName Raw item name
+ * @param {string} targetName Crafted target item name
+ * @returns {string} Normalized ingredient name
  */
 function normalizeIngredientName(rawName, targetName) {
   if (!rawName) return rawName;
@@ -92,11 +92,11 @@ function normalizeIngredientName(rawName, targetName) {
 }
 
 /**
- * Extraire les ingrédients normalisés et métadonnées d'une recette Minecraft
- * @param {object} mcData Registre minecraft-data
- * @param {object} recipe Recette issue de mcData
- * @param {string} targetName Nom de l'item produit
- * @returns {{ ingredients: Array<{ name: string, count: number }>, outputCount: number, requiresTable: boolean }}
+ * Extract normalized ingredients and metadata from a Minecraft recipe
+ * @param {object} mcData Minecraft data registry
+ * @param {object} recipe Recipe entry from mcData
+ * @param {string} targetName Crafted target item name
+ * @returns {{ ingredients: Array<{ name: string, count: number }>, outputCount: number, requiresTable: boolean }} Parsed recipe details
  */
 function parseRecipeDefinition(mcData, recipe, targetName) {
   const requiresTable = Boolean(
@@ -160,10 +160,10 @@ function selectPrimaryRecipe(mcData, recipes) {
 }
 
 /**
- * Sélectionner l'outil minimal requis pour récolter un bloc donné
- * @param {object} mcData Registre minecraft-data
- * @param {string} blockName Nom du bloc
- * @returns {string|null} Nom de l'outil minimal requis ou null
+ * Select the minimum harvest tool required to mine a given block
+ * @param {object} mcData Minecraft data registry
+ * @param {string} blockName Block identifier
+ * @returns {string|null} Minimum required tool name or null
  */
 function getMinimumHarvestTool(mcData, blockName) {
   const blockDef = mcData.blocksByName[blockName];
@@ -180,10 +180,10 @@ function getMinimumHarvestTool(mcData, blockName) {
 }
 
 /**
- * Choisir le bloc source le plus pertinent à miner pour obtenir un item cible
- * @param {object} bot Instance du bot Mineflayer
- * @param {string} targetName Nom de l'item désiré
- * @returns {{ blockName: string, requiredTool: string|null }|null} Source de minage ou null
+ * Pick the most relevant source block to mine for a desired item
+ * @param {object} bot Mineflayer bot instance
+ * @param {string} targetName Desired item name
+ * @returns {{ blockName: string, requiredTool: string|null }|null} Mining source info or null
  */
 function resolveMiningSource(bot, targetName) {
   const mcData = getMcData(bot);
@@ -195,7 +195,7 @@ function resolveMiningSource(bot, targetName) {
   const validBlocks = candidates.filter(name => Boolean(mcData.blocksByName[name]));
   if (validBlocks.length === 0) return null;
 
-  // Privilégier : Préférer la variante non-deepslate quand elle existe
+  // Prefer the non-deepslate variant when available
   const preferredBlock = validBlocks.find(name => !name.startsWith('deepslate_')) || validBlocks[0];
   return {
     blockName: preferredBlock,
@@ -205,8 +205,8 @@ function resolveMiningSource(bot, targetName) {
 
 /**
  * Check whether an item is a raw resource dropped by an ore block (diamond, raw_iron, coal, redstone...)
- * @param {object} bot Instance du bot Mineflayer
- * @param {string} targetName Nom de l'item désiré
+ * @param {object} bot Mineflayer bot instance
+ * @param {string} targetName Desired item name
  * @returns {boolean} True if at least one ore block yields the item
  */
 function isOreResource(bot, targetName) {
@@ -215,10 +215,10 @@ function isOreResource(bot, targetName) {
 
 /**
  * Build the knowledge sheet of a resource obtained by mining, listing the tool only when none carried can harvest it
- * @param {object} bot Instance du bot Mineflayer
- * @param {string} cleanTarget Identifiant Minecraft cible
- * @param {{ blockName: string, requiredTool: string|null }|null} mineSrc Source de minage résolue
- * @returns {object} Fiche de connaissance structurée
+ * @param {object} bot Mineflayer bot instance
+ * @param {string} cleanTarget Target Minecraft identifier
+ * @param {{ blockName: string, requiredTool: string|null }|null} mineSrc Resolved mining source
+ * @returns {object} Structured knowledge sheet
  */
 function buildMiningKnowledge(bot, cleanTarget, mineSrc) {
   const blockName = mineSrc?.blockName || cleanTarget;
@@ -239,10 +239,10 @@ function buildMiningKnowledge(bot, cleanTarget, mineSrc) {
 }
 
 /**
- * Consulter les connaissances structurées Minecraft pour obtenir un item ou bloc
- * @param {object} bot Instance du bot Mineflayer
- * @param {string} targetName Identifiant Minecraft cible
- * @returns {object} Fiche de connaissance structurée (méthode, prérequis, recette, outil)
+ * Look up structured Minecraft acquisition knowledge for an item or block
+ * @param {object} bot Mineflayer bot instance
+ * @param {string} targetName Target Minecraft identifier
+ * @returns {object} Structured knowledge sheet (method, prerequisites, recipe, tool)
  */
 function getItemKnowledge(bot, targetName) {
   const cleanTarget = typeof targetName === 'string' ? targetName.toLowerCase().trim() : '';
@@ -292,8 +292,7 @@ function getItemKnowledge(bot, targetName) {
   const itemDef = mcData.itemsByName[lookupName];
   const recipes = itemDef ? mcData.recipes[itemDef.id] : null;
 
-  // Prioriser : Utiliser le minage pour la pierre, les bûches brutes et toute ressource issue d'un minerai.
-  // Sans cela 'diamond', 'raw_iron' ou 'coal' se résolvaient en "décompresser un bloc de stockage" (plan circulaire).
+  // Prioritize mining for stone, raw logs, and ore drops to avoid circular decompression plans
   if (cleanTarget === 'cobblestone' || invUtils.isWoodLog(cleanTarget) || isOreResource(bot, cleanTarget)) {
     return buildMiningKnowledge(bot, cleanTarget, resolveMiningSource(bot, cleanTarget));
   }
@@ -332,11 +331,11 @@ function getItemKnowledge(bot, targetName) {
 }
 
 /**
- * Vérifier si une station (établi ou fourneau) est disponible à proximité
- * @param {object} bot Instance du bot Mineflayer
- * @param {object|null} state État global du bot
- * @param {'crafting_table'|'furnace'} stationName Nom de la station
- * @returns {boolean} Vrai si la station est posée à portée
+ * Check whether a placed crafting station (crafting table or furnace) is available nearby
+ * @param {object} bot Mineflayer bot instance
+ * @param {object|null} state Global bot state
+ * @param {'crafting_table'|'furnace'} stationName Station block name
+ * @returns {boolean} True if the station is placed within range
  */
 function hasPlacedStation(bot, state, stationName) {
   if (stationName === 'furnace') {
@@ -353,28 +352,28 @@ function hasPlacedStation(bot, state, stationName) {
 }
 
 /**
- * Compter ce que le bot possède réellement pour satisfaire un ingrédient
- * @param {object} bot Instance du bot Mineflayer
- * @param {string} name Nom de l'ingrédient
- * @returns {number} Quantité utilisable
+ * Count how many usable units of an ingredient the bot currently carries
+ * @param {object} bot Mineflayer bot instance
+ * @param {string} name Ingredient name
+ * @returns {number} Usable quantity
  */
 function countUsable(bot, name) {
-  // Une recette prend toutes ses planches dans une seule essence : des restes mélangés ne s'additionnent pas
+  // Recipes take all planks from a single wood species, so mixed stacks cannot combine
   if (invUtils.GENERIC_PLANK_NAMES.has(name)) return invUtils.countBestPlankStack(bot);
-  // Outils en pierre et fourneau acceptent aussi la deepslate ou la blackstone (une seule sorte par recette)
+  // Stone tools and furnaces also accept deepslate or blackstone (one species per recipe)
   if (name === 'cobblestone') return invUtils.countBestStoneStack(bot);
   return invUtils.countItem(bot, name);
 }
 
 /**
- * Décomposer récursivement un objectif en étapes élémentaires selon l'inventaire actuel
- * @param {object} bot Instance du bot Mineflayer
- * @param {string} targetName Cible actuelle
- * @param {number} neededCount Quantité totale désirée
- * @param {object|null} state État global du bot
- * @param {Map<string, number>} virtualInventory Inventaire simulé
- * @param {Set<string>} visited Ensemble anti-cycles
- * @param {Array<object>} steps Liste ordonnée des étapes collectées
+ * Recursively decompose a goal into elementary steps given current inventory
+ * @param {object} bot Mineflayer bot instance
+ * @param {string} targetName Current target item
+ * @param {number} neededCount Total desired quantity
+ * @param {object|null} state Global bot state
+ * @param {Map<string, number>} virtualInventory Simulated inventory counts
+ * @param {Set<string>} visited Cycle guard set
+ * @param {Array<object>} steps Ordered list of collected steps
  */
 function collectDependencySteps(bot, targetName, neededCount, state, virtualInventory, visited, steps) {
   const clean = typeof targetName === 'string' ? targetName.toLowerCase().trim() : '';
@@ -389,7 +388,7 @@ function collectDependencySteps(bot, targetName, neededCount, state, virtualInve
   const knowledge = getItemKnowledge(bot, clean);
   visited.add(clean);
 
-  // Résoudre : Satisfaire les prérequis de matériaux ou d'outils avant l'étape courante
+  // Resolve material and tool prerequisites before the current step
   const operationsNeeded = knowledge.method === 'craft'
     ? Math.ceil(deficit / Math.max(1, knowledge.outputCount))
     : deficit;
@@ -400,7 +399,7 @@ function collectDependencySteps(bot, targetName, neededCount, state, virtualInve
     collectDependencySteps(bot, prereq.name, reqTotal, state, virtualInventory, visited, steps);
   }
 
-  // L'établi est portable : 'craft' le déploie puis le récupère, il suffit d'en posséder un (aucune étape 'place')
+  // Crafting tables are portable and deployed automatically during craft
   if (knowledge.requiresTable && !invUtils.findNearbyCraftingTable(bot, state)) {
     const tableOwned = virtualInventory.get('crafting_table') ?? invUtils.countItem(bot, 'crafting_table');
     if (tableOwned < 1) {
@@ -429,7 +428,7 @@ function collectDependencySteps(bot, targetName, neededCount, state, virtualInve
     reason: `Obtenir ${deficit}x '${clean}' (${knowledge.method}).`
   });
 
-  // Consommer : Déduire les ingrédients utilisés de l'inventaire virtuel
+  // Deduct consumed ingredients from the virtual inventory
   if (knowledge.method === 'craft' || knowledge.method === 'smelt') {
     for (const prereq of knowledge.prerequisites) {
       if (prereq.name === knowledge.requiredTool) continue;
@@ -446,11 +445,11 @@ function collectDependencySteps(bot, targetName, neededCount, state, virtualInve
 }
 
 /**
- * Calculer le plan complet des dépendances manquantes pour atteindre un objectif
- * @param {object} bot Instance du bot Mineflayer
- * @param {string} targetObjective Objectif global visé
- * @param {number} [requiredQty=1] Quantité requise pour valider l'objectif
- * @param {object|null} [state=null] État global du bot
+ * Compute the full missing-dependency plan to reach a target objective
+ * @param {object} bot Mineflayer bot instance
+ * @param {string} targetObjective Target objective identifier
+ * @param {number} [requiredQty=1] Quantity required to satisfy the objective
+ * @param {object|null} [state=null] Global bot state
  * @returns {{
  *   target: string,
  *   satisfied: boolean,
@@ -458,7 +457,7 @@ function collectDependencySteps(bot, targetName, neededCount, state, virtualInve
  *   steps: Array<{ action: string, target: string, qty: number, reason: string }>,
  *   nextAction: { action: string, target: string, qty: number, reason: string }|null,
  *   summary: string
- * }} Plan de dépendances résolu
+ * }} Resolved dependency plan
  */
 function resolveGoalPlan(bot, targetObjective, requiredQty = 1, state = null) {
   const cleanTarget = typeof targetObjective === 'string' ? targetObjective.toLowerCase().trim() : '';
@@ -491,7 +490,7 @@ function resolveGoalPlan(bot, targetObjective, requiredQty = 1, state = null) {
   const steps = [];
   collectDependencySteps(bot, cleanTarget, requiredQty, state, virtualInventory, new Set(), steps);
 
-  // Vérifier : Contrôler si la première étape de minage est bloquée par un outil manquant
+  // Check whether the first mining step is blocked by a missing harvest tool
   if (steps.length > 0 && steps[0].action === 'mine' && steps[0].target !== 'log') {
     const harvestCheck = canHarvestBlock(bot, steps[0].target);
     if (!harvestCheck.canHarvest && harvestCheck.requiredTools?.length > 0) {

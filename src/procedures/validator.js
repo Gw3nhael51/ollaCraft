@@ -29,12 +29,12 @@ const STEP_RESULT_ROOT_SCHEMA = Object.freeze({
 });
 
 /**
- * Créer une erreur de validation hybride compatible objet structuré et chaîne
- * @param {string} code Code d'erreur standardisé
- * @param {string} message Message explicatif lisible
- * @param {string|null} [stepId=null] Identifiant de l'étape concernée
- * @param {string|null} [field=null] Nom du champ ou paramètre en erreur
- * @returns {{ code: string, stepId: string|null, field: string|null, message: string }} Objet erreur enrichi
+ * Create a hybrid validation error compatible with both structured objects and string checks
+ * @param {string} code Standardized error code
+ * @param {string} message Human-readable explanation message
+ * @param {string|null} [stepId=null] Related step identifier
+ * @param {string|null} [field=null] Related field or parameter name
+ * @returns {{ code: string, stepId: string|null, field: string|null, message: string }} Enriched error object
  */
 function createValidationError(code, message, stepId = null, field = null) {
   const errObj = {
@@ -71,21 +71,21 @@ function createValidationError(code, message, stepId = null, field = null) {
 }
 
 /**
- * Créer un avertissement de validation structuré
- * @param {string} code Code d'avertissement
- * @param {string} message Description de l'avertissement
- * @param {string|null} [stepId=null] Identifiant de l'étape concernée
- * @param {string|null} [field=null] Champ concerné
- * @returns {{ code: string, stepId: string|null, field: string|null, message: string }} Avertissement
+ * Create a structured validation warning
+ * @param {string} code Warning code
+ * @param {string} message Warning description
+ * @param {string|null} [stepId=null] Related step identifier
+ * @param {string|null} [field=null] Related field name
+ * @returns {{ code: string, stepId: string|null, field: string|null, message: string }} Validation warning object
  */
 function createValidationWarning(code, message, stepId = null, field = null) {
   return createValidationError(code, message, stepId, field);
 }
 
 /**
- * Déterminer le type effectif d'une valeur JavaScript pour le DSL
- * @param {any} value Valeur à inspecter
- * @returns {string} Nom du type ('string', 'number', 'boolean', 'array', 'object', 'null', 'undefined')
+ * Determine the effective JavaScript value type for the procedure DSL
+ * @param {any} value Value to inspect
+ * @returns {string} Type name ('string', 'number', 'boolean', 'array', 'object', 'null', 'undefined', 'nan')
  */
 function getValueType(value) {
   if (value === null) return 'null';
@@ -96,10 +96,10 @@ function getValueType(value) {
 }
 
 /**
- * Vérifier la correspondance entre un type fourni et une spécification de type attendue
- * @param {string|string[]} expectedType Type ou liste de types acceptés
- * @param {string} actualType Type observé
- * @returns {boolean} Vrai si les types sont compatibles
+ * Check whether an observed type matches an expected type specification
+ * @param {string|string[]} expectedType Expected type or list of accepted types
+ * @param {string} actualType Observed type
+ * @returns {boolean} True when types are compatible
  */
 function isTypeCompatible(expectedType, actualType) {
   if (!expectedType || !actualType) return true;
@@ -108,10 +108,10 @@ function isTypeCompatible(expectedType, actualType) {
 }
 
 /**
- * Parcourir récursivement une structure pour extraire toutes les références dynamiques
- * @param {any} value Structure ou valeur à analyser
- * @param {string} [fieldPath=''] Chemin du champ parent
- * @returns {Array<{ ref: string, scope: string, targetId: string, path: string[], field: string }>} Références extraites
+ * Recursively traverse a value structure to extract all dynamic references
+ * @param {any} value Structure or value to analyze
+ * @param {string} [fieldPath=''] Parent field path
+ * @returns {Array<{ ref: string, scope: string, targetId: string, path: string[], field: string|null }>} Extracted references
  */
 function extractDynamicReferences(value, fieldPath = '') {
   const references = [];
@@ -139,10 +139,10 @@ function extractDynamicReferences(value, fieldPath = '') {
 }
 
 /**
- * Inspecter une structure pour détecter les chaînes ressemblant à des références malformées
- * @param {any} value Valeur ou objet à analyser
- * @param {string} [fieldPath=''] Chemin courant
- * @returns {Array<{ raw: string, field: string }>} Liste des références invalides
+ * Inspect a structure to detect strings that look like malformed dynamic references
+ * @param {any} value Value or object to analyze
+ * @param {string} [fieldPath=''] Current path
+ * @returns {Array<{ raw: string, field: string|null }>} List of invalid references
  */
 function findMalformedReferences(value, fieldPath = '') {
   const malformed = [];
@@ -167,10 +167,10 @@ function findMalformedReferences(value, fieldPath = '') {
 }
 
 /**
- * Résoudre statiquement un chemin de propriété dans le schéma de sortie d'une étape
- * @param {object} targetActionDef Définition de l'action dans le registre
- * @param {string[]} pathSegments Segments du chemin après l'identifiant d'étape
- * @returns {{ valid: boolean, resolvedType: string|string[]|null, reason?: string }} Résultat de résolution
+ * Statically resolve a property path within a step output schema
+ * @param {object} targetActionDef Action definition from the registry
+ * @param {string[]} pathSegments Path segments following the step identifier
+ * @returns {{ valid: boolean, resolvedType: string|string[]|null, reason?: string }} Resolution result
  */
 function validateStepOutputPath(targetActionDef, pathSegments) {
   if (!Array.isArray(pathSegments) || pathSegments.length === 0) {
@@ -240,9 +240,9 @@ function validateStepOutputPath(targetActionDef, pathSegments) {
 }
 
 /**
- * Normaliser un opérateur de comparaison vers sa forme canonique
- * @param {string} [op='gte'] Opérateur brut
- * @returns {string} Opérateur normalisé
+ * Normalize a comparison operator to its canonical form
+ * @param {string} [op='gte'] Raw operator
+ * @returns {string} Normalized operator
  */
 function normalizeOperator(op = 'gte') {
   switch (op) {
@@ -258,10 +258,10 @@ function normalizeOperator(op = 'gte') {
 }
 
 /**
- * Vérifier si deux contraintes numériques sur la même grandeur sont contradictoires
- * @param {{ operator: string, value: number }} c1 Première contrainte
- * @param {{ operator: string, value: number }} c2 Seconde contrainte
- * @returns {boolean} Vrai si les deux conditions ne peuvent pas être satisfaites simultanément
+ * Check whether two numeric constraints on the same quantity contradict each other
+ * @param {{ operator: string, value: number }} c1 First constraint
+ * @param {{ operator: string, value: number }} c2 Second constraint
+ * @returns {boolean} True when both conditions cannot be satisfied simultaneously
  */
 function areNumericConstraintsContradictory(c1, c2) {
   let min = -Infinity;
@@ -321,12 +321,12 @@ function areNumericConstraintsContradictory(c1, c2) {
 }
 
 /**
- * Valider statiquement une liste de préconditions ou postconditions
- * @param {Array<object>} conditions Liste d'assertions
- * @param {'preconditions'|'postconditions'} kind Nature des conditions
- * @param {Set<string>} declaredParameters Paramètres déclarés
- * @param {Map<string, number>} stepIndexMap Index des étapes
- * @param {Array} errors Tableau d'erreurs à alimenter
+ * Statically validate a list of preconditions or postconditions
+ * @param {Array<object>} conditions Assertion list
+ * @param {'preconditions'|'postconditions'} kind Condition category
+ * @param {Set<string>} declaredParameters Declared procedure parameters
+ * @param {Map<string, number>} stepIndexMap Map of step IDs to step indices
+ * @param {Array} errors Error array to populate
  */
 function validateConditions(conditions, kind, declaredParameters, stepIndexMap, errors) {
   if (!Array.isArray(conditions)) return;
@@ -521,11 +521,11 @@ function validateConditions(conditions, kind, declaredParameters, stepIndexMap, 
 }
 
 /**
- * Valider l'intégrité sémantique, les actions du registre, les types, les références et la faisabilité statique d'une procédure
- * @param {object} procedure Définition de la procédure à valider
- * @param {object} actionRegistry Instance d'ActionRegistry contenant les actions autorisées
- * @param {object} [options={}] Options de configuration de la validation statique
- * @returns {{ valid: boolean, errors: Array, warnings: Array, analysis: { stepCount: number, validatedActions: number, dependencyCount: number } }} Verdict de validation
+ * Validate semantic integrity, registry actions, types, references, and static feasibility of a procedure
+ * @param {object} procedure Procedure definition to validate
+ * @param {object} actionRegistry ActionRegistry instance containing allowed actions
+ * @param {object} [options={}] Static validation configuration options
+ * @returns {{ valid: boolean, errors: Array, warnings: Array, analysis: { stepCount: number, validatedActions: number, dependencyCount: number } }} Validation verdict
  */
 function validateProcedure(procedure, actionRegistry, options = {}) {
   const errors = [];

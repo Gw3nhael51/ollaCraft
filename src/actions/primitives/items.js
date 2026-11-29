@@ -15,9 +15,9 @@ const ALWAYS_EDIBLE_ITEMS = new Set([
 ]);
 
 /**
- * Récupérer le registre minecraft-data depuis l'instance du bot
- * @param {object} bot Instance du bot Mineflayer
- * @returns {object|null} Registre de données Minecraft
+ * Retrieve the minecraft-data registry from the bot instance
+ * @param {object} bot Mineflayer bot instance
+ * @returns {object|null} Minecraft registry data
  */
 function getRegistry(bot) {
   if (bot.registry) return bot.registry;
@@ -30,10 +30,10 @@ function getRegistry(bot) {
 }
 
 /**
- * Résoudre le numéro d'emplacement d'inventaire correspondant au nom de destination
- * @param {object} bot Instance du bot Mineflayer
- * @param {string} destination Identifiant de l'emplacement de destination
- * @returns {number|null} Index de l'emplacement cible
+ * Resolve the inventory slot index corresponding to an equipment destination
+ * @param {object} bot Mineflayer bot instance
+ * @param {string} destination Destination slot name
+ * @returns {number|null} Target inventory slot index
  */
 function getDestinationSlot(bot, destination) {
   if (typeof bot.getEquipmentDestSlot === 'function') {
@@ -57,11 +57,11 @@ function getDestinationSlot(bot, destination) {
 }
 
 /**
- * Vérifier si un item est actuellement équipé dans la destination cible
- * @param {object} bot Instance du bot Mineflayer
- * @param {string} itemName Nom de l'item attendu
- * @param {string} destination Nom de la destination
- * @returns {boolean} Vrai si l'item est équipé
+ * Check whether an item is currently equipped in the target destination
+ * @param {object} bot Mineflayer bot instance
+ * @param {string} itemName Expected item name
+ * @param {string} destination Destination slot name
+ * @returns {boolean} True if the item is equipped there
  */
 function isItemEquipped(bot, itemName, destination) {
   if (destination === 'hand' && bot.heldItem?.name === itemName) {
@@ -81,10 +81,10 @@ function isItemEquipped(bot, itemName, destination) {
 }
 
 /**
- * Compter le nombre total d'unités d'un item disponibles dans l'inventaire du bot
- * @param {object} bot Instance du bot Mineflayer
- * @param {string|number} itemKey Nom ou identifiant numérique de l'item
- * @returns {number} Quantité disponible
+ * Count the total units of an item available in the bot inventory
+ * @param {object} bot Mineflayer bot instance
+ * @param {string|number} itemKey Item name or numeric identifier
+ * @returns {number} Available count
  */
 function countInventoryItem(bot, itemKey) {
   if (!bot.inventory?.items) return 0;
@@ -97,10 +97,10 @@ function countInventoryItem(bot, itemKey) {
 }
 
 /**
- * Vérifier si un item peut être consommé selon ses propriétés alimentaires dans minecraft-data
- * @param {object|null} registry Registre de données Minecraft
- * @param {string} itemName Nom de l'item à tester
- * @returns {boolean} Vrai si l'item est consommable
+ * Check whether an item can be consumed based on minecraft-data food entries
+ * @param {object|null} registry Minecraft registry data
+ * @param {string} itemName Item name to test
+ * @returns {boolean} True if the item is consumable
  */
 function isConsumable(registry, itemName) {
   if (ALWAYS_EDIBLE_ITEMS.has(itemName)) return true;
@@ -112,9 +112,9 @@ function isConsumable(registry, itemName) {
 }
 
 /**
- * Vérifier si un item peut être consommé même lorsque la barre de faim est pleine
- * @param {string} itemName Nom de l'item
- * @returns {boolean} Vrai si consommable à satiété maximale
+ * Check whether an item can be consumed even when hunger is full
+ * @param {string} itemName Item name
+ * @returns {boolean} True if consumable at full hunger
  */
 function isEdibleAtFullHunger(itemName) {
   if (ALWAYS_EDIBLE_ITEMS.has(itemName)) return true;
@@ -122,9 +122,9 @@ function isEdibleAtFullHunger(itemName) {
 }
 
 /**
- * Déterminer si une recette nécessite une grille 3x3 d'établi
- * @param {object} recipe Instance de la recette
- * @returns {boolean} Vrai si un établi est requis
+ * Determine whether a recipe requires a 3x3 crafting table grid
+ * @param {object} recipe Recipe instance
+ * @returns {boolean} True if a crafting table is required
  */
 function recipeRequiresTable(recipe) {
   if (recipe.requiresTable !== undefined) {
@@ -140,14 +140,14 @@ function recipeRequiresTable(recipe) {
 }
 
 /**
- * Exécuter une action d'inventaire asynchrone sous surveillance de timeout et d'annulation
- * @param {Function} actionFn Fonction asynchrone à exécuter
- * @param {object} guards Options de surveillance
- * @param {number} guards.timeoutMs Délai maximal en millisecondes
- * @param {AbortSignal} [guards.abortSignal] Signal d'annulation externe
- * @param {string} guards.abortMessage Message en cas d'annulation
- * @param {string} guards.timeoutMessage Message en cas de dépassement de délai
- * @returns {Promise<{ ok: boolean, reason?: string, error?: string }>} Résultat de l'exécution
+ * Execute an asynchronous inventory action guarded by timeout and abort signal
+ * @param {Function} actionFn Asynchronous action to execute
+ * @param {object} guards Guard options
+ * @param {number} guards.timeoutMs Maximum wait time in milliseconds
+ * @param {AbortSignal} [guards.abortSignal] External abort signal
+ * @param {string} guards.abortMessage Message on abort
+ * @param {string} guards.timeoutMessage Message on timeout
+ * @returns {Promise<{ ok: boolean, reason?: string, error?: string }>} Guarded execution outcome
  */
 async function runItemOperationWithGuards(actionFn, guards) {
   const { timeoutMs, abortSignal, abortMessage, timeoutMessage } = guards;
@@ -197,14 +197,14 @@ async function runItemOperationWithGuards(actionFn, guards) {
 }
 
 /**
- * Équiper l'item spécifié dans l'emplacement d'inventaire cible
- * @param {object} bot Instance du bot Mineflayer
- * @param {string} itemName Nom de l'item à équiper
- * @param {string} [destination='hand'] Emplacement cible ('hand', 'head', 'torso', 'legs', 'feet', 'off-hand')
- * @param {object} [options={}] Options de l'opération
- * @param {number} [options.timeoutMs=0] Durée maximale d'attente en millisecondes
- * @param {AbortSignal} [options.abortSignal] Signal d'annulation externe
- * @returns {Promise<{ success: boolean, reason: string, data: object|null, error: string|null }>} Résultat normalisé
+ * Equip the specified item into the target equipment slot
+ * @param {object} bot Mineflayer bot instance
+ * @param {string} itemName Name of the item to equip
+ * @param {string} [destination='hand'] Target slot ('hand', 'head', 'torso', 'legs', 'feet', 'off-hand')
+ * @param {object} [options={}] Operation options
+ * @param {number} [options.timeoutMs=0] Maximum wait time in milliseconds
+ * @param {AbortSignal} [options.abortSignal] External abort signal
+ * @returns {Promise<{ success: boolean, reason: string, data: object|null, error: string|null }>} Normalized action result
  */
 async function equipItem(bot, itemName, destination = 'hand', options = {}) {
   if (!VALID_DESTINATIONS.includes(destination)) {
@@ -256,12 +256,12 @@ async function equipItem(bot, itemName, destination = 'hand', options = {}) {
 }
 
 /**
- * Vérifier si la consommation d'un aliment ou breuvage a modifié l'état du bot
- * @param {object} bot Instance du bot Mineflayer
- * @param {string} itemName Nom de l'item consommé
- * @param {object} before État initial avant consommation
- * @param {boolean} [includeSaturation=false] Prendre en compte la variation de saturation
- * @returns {{ consumed: boolean, payload: object }} Résultat de vérification
+ * Check whether consuming food or drink modified the bot state
+ * @param {object} bot Mineflayer bot instance
+ * @param {string} itemName Consumed item name
+ * @param {object} before Initial state snapshot prior to consumption
+ * @param {boolean} [includeSaturation=false] Include saturation delta in check
+ * @returns {{ consumed: boolean, payload: object }} Verification outcome
  */
 function checkConsumptionEffect(bot, itemName, before, includeSaturation = false) {
   const finalCount = countInventoryItem(bot, itemName);
@@ -284,13 +284,13 @@ function checkConsumptionEffect(bot, itemName, before, includeSaturation = false
 }
 
 /**
- * Consommer un aliment ou une boisson depuis l'inventaire
- * @param {object} bot Instance du bot Mineflayer
- * @param {string} itemName Nom de l'aliment ou de la boisson
- * @param {object} [options={}] Options de l'opération
- * @param {number} [options.timeoutMs=0] Durée maximale d'attente en millisecondes
- * @param {AbortSignal} [options.abortSignal] Signal d'annulation externe
- * @returns {Promise<{ success: boolean, reason: string, data: object|null, error: string|null }>} Résultat normalisé
+ * Consume food or drink from the bot inventory
+ * @param {object} bot Mineflayer bot instance
+ * @param {string} itemName Food or drink item name
+ * @param {object} [options={}] Operation options
+ * @param {number} [options.timeoutMs=0] Maximum wait time in milliseconds
+ * @param {AbortSignal} [options.abortSignal] External abort signal
+ * @returns {Promise<{ success: boolean, reason: string, data: object|null, error: string|null }>} Normalized action result
  */
 async function consumeItem(bot, itemName, options = {}) {
   return withInventoryLock(bot, async () => {
@@ -359,11 +359,11 @@ async function consumeItem(bot, itemName, options = {}) {
 }
 
 /**
- * Compter la quantité possédée de l'item produit par une recette
- * @param {object} bot Instance du bot Mineflayer
- * @param {string|null} resultName Nom de l'item produit
- * @param {number|undefined} resultId Identifiant numérique de l'item produit
- * @returns {number} Quantité présente dans l'inventaire
+ * Count the carried quantity of a recipe output item
+ * @param {object} bot Mineflayer bot instance
+ * @param {string|null} resultName Output item name
+ * @param {number|undefined} resultId Numeric output item identifier
+ * @returns {number} Quantity in inventory
  */
 function countRecipeResultItem(bot, resultName, resultId) {
   if (resultName) return countInventoryItem(bot, resultName);
@@ -372,11 +372,11 @@ function countRecipeResultItem(bot, resultName, resultId) {
 }
 
 /**
- * Valider la présence et la portée de l'établi si la recette l'exige
- * @param {object} bot Instance du bot Mineflayer
- * @param {object} recipe Recette à vérifier
- * @param {object|null} tableBlock Bloc d'établi fourni
- * @returns {object|null} Résultat d'erreur ou null si valide
+ * Validate crafting table presence and reachability when required by a recipe
+ * @param {object} bot Mineflayer bot instance
+ * @param {object} recipe Recipe to validate
+ * @param {object|null} tableBlock Provided crafting table block
+ * @returns {object|null} Error result or null when valid
  */
 function validateCraftingTableAccess(bot, recipe, tableBlock) {
   if (!recipeRequiresTable(recipe)) return null;
@@ -399,12 +399,12 @@ function validateCraftingTableAccess(bot, recipe, tableBlock) {
 }
 
 /**
- * Vérifier que tous les ingrédients requis par le delta de la recette sont disponibles
- * @param {object} bot Instance du bot Mineflayer
- * @param {object} recipe Recette à vérifier
- * @param {number} count Nombre d'exécutions
- * @param {object|null} registry Registre de données Minecraft
- * @returns {object|null} Résultat d'erreur en cas d'ingrédient manquant ou null
+ * Verify that all ingredients required by the recipe delta are in inventory
+ * @param {object} bot Mineflayer bot instance
+ * @param {object} recipe Recipe to validate
+ * @param {number} count Number of craft operations
+ * @param {object|null} registry Minecraft registry data
+ * @returns {object|null} Error result on missing ingredient or null
  */
 function validateRecipeIngredients(bot, recipe, count, registry) {
   if (!Array.isArray(recipe.delta)) return null;
@@ -427,15 +427,15 @@ function validateRecipeIngredients(bot, recipe, count, registry) {
 }
 
 /**
- * Fabriquer une recette via un établi posé ou la grille personnelle 2x2 du joueur
- * @param {object} bot Instance du bot Mineflayer
- * @param {object} recipe Instance de recette issue du registre
- * @param {number} [count=1] Nombre d'opérations de fabrication
- * @param {object|null} [tableBlock=null] Bloc d'établi posé si 3x3
- * @param {object} [options={}] Options de l'opération
- * @param {number} [options.timeoutMs=0] Durée maximale d'attente en millisecondes
- * @param {AbortSignal} [options.abortSignal] Signal d'annulation externe
- * @returns {Promise<{ success: boolean, reason: string, data: object|null, error: string|null }>} Résultat normalisé
+ * Craft a recipe using a placed crafting table or the player 2x2 inventory grid
+ * @param {object} bot Mineflayer bot instance
+ * @param {object} recipe Recipe instance from registry
+ * @param {number} [count=1] Number of craft operations
+ * @param {object|null} [tableBlock=null] Placed crafting table block for 3x3 recipes
+ * @param {object} [options={}] Operation options
+ * @param {number} [options.timeoutMs=0] Maximum wait time in milliseconds
+ * @param {AbortSignal} [options.abortSignal] External abort signal
+ * @returns {Promise<{ success: boolean, reason: string, data: object|null, error: string|null }>} Normalized action result
  */
 async function craftRecipe(bot, recipe, count = 1, tableBlock = null, options = {}) {
   if (!recipe || typeof recipe !== 'object') {
@@ -507,14 +507,14 @@ async function craftRecipe(bot, recipe, count = 1, tableBlock = null, options = 
 }
 
 /**
- * Jeter un item de l'inventaire au sol
- * @param {object} bot Instance du bot Mineflayer
- * @param {string} itemName Nom de l'item à jeter
- * @param {number} [count=1] Quantité à jeter
- * @param {object} [options={}] Options de l'opération
- * @param {number} [options.timeoutMs=0] Durée maximale d'attente en millisecondes
- * @param {AbortSignal} [options.abortSignal] Signal d'annulation externe
- * @returns {Promise<{ success: boolean, reason: string, data: object|null, error: string|null }>} Résultat normalisé
+ * Toss an item stack from inventory onto the ground
+ * @param {object} bot Mineflayer bot instance
+ * @param {string} itemName Name of the item to drop
+ * @param {number} [count=1] Quantity to drop
+ * @param {object} [options={}] Operation options
+ * @param {number} [options.timeoutMs=0] Maximum wait time in milliseconds
+ * @param {AbortSignal} [options.abortSignal] External abort signal
+ * @returns {Promise<{ success: boolean, reason: string, data: object|null, error: string|null }>} Normalized action result
  */
 async function dropItem(bot, itemName, count = 1, options = {}) {
   if (!Number.isInteger(count) || count <= 0) {
