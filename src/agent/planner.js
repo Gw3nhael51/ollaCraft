@@ -6,6 +6,7 @@ const { getBlockNamesForTarget, canHarvestBlock } = require('../minecraft/wikiDa
 const { getDimension, getWaypoint, saveWaypoint, horizontalDistanceTo, isInsideProtectedSpawn } = require('../core/progress');
 const { isActionBlocked, getFailureEntry, buildRemedyDecision, MAX_REMEDY_ROUNDS } = require('./recovery');
 const { findHuntTarget } = require('../actions/behaviors/combat/combat');
+const { findImportantDrop } = require('../actions/behaviors/items/pickup');
 
 // Returned by a stage rule to hand the decision over to the Manager rules or the LLM
 const DEFER = Symbol('defer');
@@ -444,6 +445,22 @@ function getPriorityDecision(bot, state) {
             deferred: false
           };
         }
+      }
+    }
+
+    // Pick up nearby run-important ground drops opportunistically outside the End fight
+    if (getDimension(bot) !== 'the_end' && state.currentObjective !== 'ender_dragon') {
+      const importantDrop = findImportantDrop(bot, state);
+      if (importantDrop && !isActionBlocked(state, 'pickup', importantDrop.itemName, Date.now(), bot)) {
+        return {
+          decision: makeDecision(
+            'pickup',
+            importantDrop.itemName,
+            1,
+            `Objet important au sol (${importantDrop.itemName} à ${Math.round(importantDrop.distance)} blocs) : je vais le ramasser.`
+          ),
+          deferred: false
+        };
       }
     }
 

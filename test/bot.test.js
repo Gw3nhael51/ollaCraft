@@ -2109,3 +2109,75 @@ test('parseGoalCommand maps fortress aliases to blaze_rod', () => {
     qty: 1
   });
 });
+
+test('Selective ground pickup accepts run-important items and upgrades, while ignoring junk and full inventory', () => {
+  const { isImportantDroppedItem } = require('../src/actions/behaviors/items/pickup');
+
+  const bot = createMockBot([{ name: 'stone_pickaxe', count: 1 }, { name: 'cooked_beef', count: 4 }]);
+  const localState = { currentObjective: 'iron_pickaxe' };
+
+  assert.equal(isImportantDroppedItem(bot, localState, 'diamond'), true);
+  assert.equal(isImportantDroppedItem(bot, localState, 'iron_ingot'), true);
+  assert.equal(isImportantDroppedItem(bot, localState, 'blaze_rod'), true);
+  assert.equal(isImportantDroppedItem(bot, localState, 'iron_pickaxe'), true);
+  assert.equal(isImportantDroppedItem(bot, { currentObjective: 'cobblestone' }, 'cobblestone'), true);
+  assert.equal(isImportantDroppedItem(bot, { currentObjective: 'bed' }, 'white_wool'), true);
+
+  assert.equal(isImportantDroppedItem(bot, localState, 'dirt'), false);
+  assert.equal(isImportantDroppedItem(bot, localState, 'rotten_flesh'), false);
+  assert.equal(isImportantDroppedItem(bot, localState, 'dandelion'), false);
+  assert.equal(isImportantDroppedItem(bot, localState, 'cobblestone'), false);
+  assert.equal(isImportantDroppedItem(bot, localState, 'wooden_pickaxe'), false);
+  assert.equal(isImportantDroppedItem(bot, localState, 'stone_pickaxe'), false);
+
+  const botWithBed = createMockBot([{ name: 'white_bed', count: 1 }]);
+  assert.equal(isImportantDroppedItem(botWithBed, { currentObjective: 'nether_portal' }, 'white_wool'), false);
+
+  bot.inventory.emptySlotCount = () => 0;
+  assert.equal(isImportantDroppedItem(bot, localState, 'diamond'), false);
+});
+
+test('Planner prioritizes safe nearby important drops and skillPickup blacklists unreachable drops', async () => {
+  const { Vec3 } = require('vec3');
+  const planner = require('../src/agent/planner');
+  const { findImportantDrop, skillPickup, clearUnreachableDrops } = require('../src/actions/behaviors/items/pickup');
+  clearUnreachableDrops();
+
+  const bot = createMockBot([], 'overworld');
+  bot.entity.position = new Vec3(0, 64, 0);
+  bot.inventory.emptySlotCount = () => 10;
+  bot.clearControlStates = () => {};
+  bot.entities = {
+    1: { id: 1, name: 'item', isValid: true, position: new Vec3(3, 64, 0), getDroppedItem: () => ({ name: 'dirt', count: 1 }) },
+    2: { id: 2, name: 'item', isValid: true, position: new Vec3(6, 64, 0), getDroppedItem: () => ({ name: 'white_wool', count: 1 }) },
+    3: { id: 3, name: 'item', isValid: true, position: new Vec3(2, 74, 0), getDroppedItem: () => ({ name: 'diamond', count: 1 }) },
+    4: { id: 4, name: 'item', isValid: true, position: new Vec3(4, 64, 0), getDroppedItem: () => ({ name: 'iron_ingot', count: 1 }) }
+  };
+  bot.blockAt = (pos) => {
+    const x = Math.floor(pos.x);
+    const y = Math.floor(pos.y);
+    if (x === 4 && y <= 64) return { name: 'lava', boundingBox: 'empty' };
+    return y < 64 ? { name: 'grass_block', boundingBox: 'block' } : { name: 'air', boundingBox: 'empty' };
+  };
+
+  const localState = { currentObjective: 'bed', recovery: null };
+  const drop = findImportantDrop(bot, localState);
+  assert.equal(drop.itemName, 'white_wool');
+
+  const priority = planner.getPriorityDecision(bot, localState);
+  assert.equal(priority.decision.action, 'pickup');
+  assert.equal(priority.decision.target, 'white_wool');
+
+  // Unreachable pickup attempt marks the drop unreachable so subsequent scans skip it
+  const failRes = await skillPickup(bot, localState, 'white_wool');
+  assert.equal(failRes.success, false);
+  assert.equal(findImportantDrop(bot, localState), null);
+
+  clearUnreachableDrops();
+  bot.pathfinder.goto = async () => {
+    bot.entities[2].isValid = false;
+  };
+  const okRes = await skillPickup(bot, localState, 'white_wool');
+  assert.equal(okRes.success, true);
+  clearUnreachableDrops();
+});

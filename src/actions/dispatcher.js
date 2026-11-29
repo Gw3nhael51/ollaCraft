@@ -8,6 +8,7 @@ const { skillEat } = require('./behaviors/items/eat');
 const { skillHunt, skillFight } = require('./behaviors/combat/combat');
 const { skillChest } = require('./behaviors/items/storage');
 const { skillEquip } = require('./behaviors/items/equip');
+const { skillPickup } = require('./behaviors/items/pickup');
 const { skillPortal } = require('./behaviors/world/portal');
 const { skillBed } = require('./behaviors/world/bed');
 const { skillStronghold } = require('./behaviors/world/stronghold');
@@ -256,6 +257,7 @@ async function dispatchSkill(bot, state, action, target, qty, options = {}) {
   if (action === 'fight') return skillFight(bot, target);
   if (action === 'chest') return skillChest(bot, state);
   if (action === 'equip') return skillEquip(bot, target);
+  if (action === 'pickup') return skillPickup(bot, state, target);
   if (action === 'portal') return skillPortal(bot, state, target);
   if (action === 'goto') return skillGoto(bot, state, target);
   if (action === 'bed') return skillBed(bot, state, target);

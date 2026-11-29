@@ -52,7 +52,7 @@ module.exports = {
     'cobbled_deepslate', 'tuff', 'andesite', 'diorite', 'granite', 'obsidian', 'gravel'
   ]),
   VALID_ACTIONS: new Set([
-    'mine', 'explore', 'craft', 'place', 'unstuck', 'smelt', 'eat', 'wiki', 'hunt', 'fight', 'chest', 'equip', 'portal', 'procedure',
+    'mine', 'explore', 'craft', 'place', 'unstuck', 'smelt', 'eat', 'wiki', 'hunt', 'fight', 'chest', 'equip', 'pickup', 'portal', 'procedure',
     'goto', 'bed', 'stronghold', 'endportal', 'dragon'
   ]),
   QUEST_CHAIN: [
