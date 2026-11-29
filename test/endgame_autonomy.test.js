@@ -1518,7 +1518,8 @@ test('Objective chain jumps over tiers the inventory has already made pointless'
   woodAndStone.chat = (message) => said.push(message);
   const state = createState();
   assert.equal(objectiveOf(woodAndStone, state), 'stone_pickaxe');
-  assert.match(said.join('\n'), /je saute wooden_pickaxe/);
+  assert.equal(said.length, 0);
+  assert.match(state.lastActionResult.message, /je saute wooden_pickaxe/);
   const steps = resolveGoalPlan(woodAndStone, 'stone_pickaxe', 1, state).steps.map(step => `${step.action}:${step.target}`);
   assert.equal(steps.includes('craft:wooden_pickaxe'), false);
   assert.ok(steps.every(step => step.startsWith('craft:')));

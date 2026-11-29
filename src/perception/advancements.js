@@ -51,7 +51,7 @@ function updateCurrentAdvancement(state) {
 
 /**
  * Construct external URL for the advancement badge image without local downloading
- * @param {string} advancementName Nom du progrès débloqué
+ * @param {string} advancementName Unlocked advancement name
  * @returns {string} Safe URL pointing to external icon API
  */
 function getAdvancementBadgeUrl(advancementName) {
@@ -63,9 +63,9 @@ function getAdvancementBadgeUrl(advancementName) {
 
 /**
  * Process server chat announcements to register advancements granted to the bot
- * @param {object} bot Instance Mineflayer du bot
+ * @param {object} bot Mineflayer bot instance
  * @param {object} state Global bot state
- * @param {string} rawServerMessage Message texte reçu du serveur
+ * @param {string} rawServerMessage Raw chat text received from the server
  */
 function checkAdvancementMessage(bot, state, rawServerMessage) {
   const botUsername = bot?.username?.toLowerCase();
@@ -85,9 +85,8 @@ function checkAdvancementMessage(bot, state, rawServerMessage) {
     console.log(`🖼️ Badge officiel : ${getAdvancementBadgeUrl(advancementName)}`);
     if (nextAdvancement) {
       console.log(`🎯 PROCHAIN JALON : [${nextAdvancement.name}] - ${nextAdvancement.desc}\n`);
-      bot.chat(`🏆 Succès [${advancementName}] débloqué ! Prochain jalon : [${nextAdvancement.name}]`);
     } else {
-      bot.chat(`🏆 Félicitations ! Tous les jalons majeurs sont accomplis !`);
+      console.log(`🏆 Félicitations ! Tous les jalons majeurs sont accomplis !`);
     }
   }
 }
@@ -147,7 +146,7 @@ function syncAdvancementsWithInventory(bot, state) {
 /**
  * Return description of the current advancement being pursued
  * @param {object} state Global bot state
- * @returns {string} Libellé et description du jalon
+ * @returns {string} Advancement label and description
  */
 function getCurrentAdvancementInfo(state) {
   const currentAdvancement = STORY_ADVANCEMENTS.find(advancement => advancement.name === state.currentAdvancement);

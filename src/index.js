@@ -2,7 +2,7 @@ const mineflayer = require('mineflayer');
 const { pathfinder, Movements } = require('mineflayer-pathfinder');
 const config = require('./infrastructure/config');
 const state = require('./core/state');
-const { syncObjective, getBestToolForBlock, getQuestRequirement } = require('./perception/inventory');
+const { syncObjective, getBestToolForBlock, getQuestRequirement, countItem } = require('./perception/inventory');
 const { autoEquipArmorAndShield } = require('./actions/behaviors/items/equip');
 const { handleSurvivalRequest } = require('./agent/loop');
 const { startManagerLoop } = require('./agent/manager');
@@ -10,6 +10,7 @@ const { checkAdvancementMessage } = require('./perception/advancements');
 const { clearBadBlocks } = require('./perception/environment');
 const { parseGoalCommand, describeGoalPlan, setManualGoal, clearManualGoal } = require('./agent/goals');
 const { forceRecovery, describeDebugState } = require('./agent/recovery');
+const { handlePlayerChat, isSystemBroadcast } = require('./agent/chatReply');
 const { installSurvivalWatchdog } = require('./agent/watchdog');
 const { startStatusApi } = require('./api/server');
 const { installChatQueue } = require('./core/chat');
@@ -18,6 +19,7 @@ const {
   setMilestone, horizontalDistanceTo
 } = require('./core/progress');
 const { saveRegisteredPortalCoords, loadRegisteredPortalCoords, executeFallbackPortalTeleport } = require('./actions/behaviors/world/portal');
+const { parseCoordinatesTarget } = require('./actions/behaviors/movement/waypoint');
 
 const bot = mineflayer.createBot(config.BOT_CONFIG);
 // Every bot.chat() goes through a rate limiter: the server kicks bots that talk too fast
@@ -41,6 +43,7 @@ const AUTH_SUCCESS_PATTERNS = ['successful login', 'successfully registered', 'a
 const AUTH_IGNORE_PATTERNS = ['already have registered', 'please, login', '/login'];
 const DEBUG_COMMANDS = new Set(['debug', 'debloque', 'débloque', 'coince', 'coincé', 'unstuck']);
 const DEBUG_INFO_COMMANDS = new Set(['debug info', 'debug status', 'debug etat', 'debug état']);
+const COMMAND_PREFIX_REGEX = /^([!$])\s*/;
 const CHAT_LINE_LIMIT = 240;
 let shouldResumeAfterDeath = false;
 let respawningAfterDeath = false;
@@ -138,6 +141,18 @@ async function executeDeathBack() {
     return false;
   }
 
+  // Skip teleporting back into danger when already respawned near the Nether portal
+  const portalWaypoint = getWaypoint(state, 'nether_portal');
+  if (
+    currentDimension === 'overworld' &&
+    portalWaypoint &&
+    portalWaypoint.dimension === 'overworld' &&
+    horizontalDistanceTo(bot, portalWaypoint) <= 24
+  ) {
+    console.log('[DBACK] Skipping teleport: already respawned near the Nether portal.');
+    return false;
+  }
+
   const x = Math.floor(target.x);
   const y = Math.floor(target.y);
   const z = Math.floor(target.z);
@@ -172,7 +187,6 @@ function launchAutonomousLoop(shouldDback = false) {
     state.survivalSessionId = (state.survivalSessionId || 0) + 1;
     const sessionId = state.survivalSessionId;
     console.log(`🚀 Autonomous mode active. Objective : ${state.currentObjective}`);
-    bot.chat("Autonomous ReAct mode ready. Objective : " + state.currentObjective);
     await startManagerLoop(bot);
     void handleSurvivalRequest(bot, sessionId);
   }, 800);
@@ -210,14 +224,25 @@ function verifySpawnBedAfterRespawn() {
 
   const sameDimension = bedWaypoint.dimension === getDimension(bot);
   if (sameDimension && horizontalDistanceTo(bot, bedWaypoint) <= 16) {
-    say(`Réapparu à mon lit (${bedWaypoint.x}, ${bedWaypoint.y}, ${bedWaypoint.z}). Je reprends.`);
+    console.log(`[BED] Respawned at bed (${bedWaypoint.x}, ${bedWaypoint.y}, ${bedWaypoint.z}). Resuming.`);
     return;
   }
 
   console.log(`[BED] Respawned away from '${activeSpawn}': the bed is gone or obstructed, waypoint cleared.`);
   removeWaypoint(state, activeSpawn);
   setMilestone(state, 'active_spawn', null);
-  say("Mon lit n'existe plus : il me faudra en refaire un.");
+  console.log("[BED] Spawn bed no longer exists; will craft a new one.");
+}
+
+/**
+ * Apply dimension-aware pathfinder constraints such as drop limits in the Nether
+ * @param {string} dimension Normalized dimension name
+ */
+function applyDimensionMovements(dimension) {
+  const movements = bot.pathfinder?.movements;
+  if (!movements) return;
+  // Prevent lethal cliff drops inside the Nether
+  movements.maxDropDown = dimension === 'the_nether' ? 2 : 4;
 }
 
 // Configure movement rules and water physics once upon initial spawn
@@ -235,6 +260,7 @@ bot.once('spawn', () => {
 
   bot.pathfinder.setMovements(defaultMove);
   bot.pathfinder.bestHarvestTool = (block) => getBestToolForBlock(bot, block);
+  applyDimensionMovements(getDimension(bot));
 
   // Keep bot at surface if falling into water. Suspended while the water escape swims a route of its own:
   // holding jump there would pin the bot against the ceiling of a flooded cave instead of letting it dive out
@@ -265,6 +291,7 @@ bot.on('spawn', () => {
 
   const previousDimension = state.lastDimension;
   state.lastDimension = dimension;
+  applyDimensionMovements(dimension);
 
   if (respawningAfterDeath) {
     // A respawn is not a portal trip: do not record portal coordinates here
@@ -362,7 +389,7 @@ function handleDebugCommand(infoOnly) {
   }
 
   if (!state.isSurviving) {
-    say("Mode autonome arrêté : rien à débloquer. Tape 'start' pour le relancer.");
+    say("Mode autonome arrêté : rien à débloquer. Tape '!start' pour le relancer.");
     return;
   }
 
@@ -372,16 +399,109 @@ function handleDebugCommand(infoOnly) {
 }
 
 /**
- * Report current bot inventory contents in chat
+ * Report current bot inventory contents aggregated by item type in chat
  */
 function reportInventoryInChat() {
-  const items = (bot.inventory?.slots || []).filter(Boolean);
-  if (items.length === 0) {
-    bot.chat("My pockets are completely empty!");
-  } else {
-    const list = items.map(item => `${item.count}x ${item.name}`).join(', ');
-    say(`Inventory : ${list}`);
+  const counts = new Map();
+  const rawItems = typeof bot.inventory?.items === 'function'
+    ? bot.inventory.items()
+    : (bot.inventory?.slots || []).filter(Boolean);
+
+  for (const item of rawItems) {
+    if (!item?.name) continue;
+    counts.set(item.name, (counts.get(item.name) || 0) + (item.count || 1));
   }
+
+  if (counts.size === 0) {
+    say("Inventaire vide.");
+    return;
+  }
+  const list = Array.from(counts.entries())
+    .sort((a, b) => b[1] - a[1])
+    .map(([name, total]) => `${total}x ${name}`)
+    .join(', ');
+  say(`Inventaire : ${list}`);
+}
+
+/**
+ * Queue a coordinate destination requested by a player and interrupt the active task immediately
+ * @param {{ x: number, y?: number|null, z: number, ignoreY?: boolean, requestedBy?: string }} dest Target coordinates
+ * @returns {{ ok: boolean, message?: string, destination?: object, paused?: boolean }} Order registration outcome
+ */
+function setPlayerDestinationOrder(dest) {
+  if (!dest || !Number.isFinite(dest.x) || !Number.isFinite(dest.z)) {
+    return { ok: false, message: 'Coordonnées invalides. Format : !goto <x> <y> <z>' };
+  }
+  const hasY = dest.y !== null && dest.y !== undefined && Number.isFinite(Number(dest.y));
+  const fallbackY = Math.round(bot.entity?.position?.y ?? 64);
+  state.playerDestination = {
+    x: Math.round(dest.x),
+    y: hasY ? Math.round(Number(dest.y)) : fallbackY,
+    z: Math.round(dest.z),
+    ignoreY: Boolean(dest.ignoreY) || !hasY,
+    dimension: getDimension(bot),
+    requestedBy: dest.requestedBy || null,
+    failedLegs: 0
+  };
+  if (state.recovery) {
+    state.recovery.forcedQueue = [];
+  }
+  // Stop current movement or skill right away so the next cycle switches to the player's destination
+  bot.pathfinder?.setGoal?.(null);
+  state.activeActionController?.abort(new Error('Player destination order'));
+  return { ok: true, destination: state.playerDestination, paused: !state.isSurviving };
+}
+
+/**
+ * Report the bot's live current objective, progress ratio, mode, and any active destination
+ */
+function reportCurrentObjective() {
+  const obj = state.currentObjective || 'aucun';
+  const required = getQuestRequirement(bot, state, obj);
+  const have = countItem(bot, obj);
+  const mode = state.manualObjective ? 'manuel' : 'auto';
+  const dest = state.playerDestination;
+  const destNote = dest
+    ? ` | Trajet : ${dest.x} ${dest.ignoreY ? '' : `${dest.y} `}${dest.z}`.replace(/\s+/g, ' ')
+    : '';
+  say(`Objectif actuel : ${obj} (${have}/${required}) [${mode}] | Changer : !objectif <item|auto>${destNote}`);
+}
+
+/**
+ * Report a single-line live status summary covering objective, health, food, and position
+ */
+function sendBotStatusSummary() {
+  const obj = state.currentObjective || 'aucun';
+  const required = getQuestRequirement(bot, state, obj);
+  const have = countItem(bot, obj);
+  const hp = Number.isFinite(bot.health) ? Math.round(bot.health) : 0;
+  const food = Number.isFinite(bot.food) ? Math.round(bot.food) : 0;
+  const pos = bot.entity?.position?.floored();
+  const where = pos ? `${pos.x} ${pos.y} ${pos.z}` : '?';
+  const mode = state.isSurviving ? 'actif' : 'pause';
+  say(`État [${mode}] : ${obj} (${have}/${required}) | Vie ${hp}/20 Faim ${food}/20 | ${where} (${getDimension(bot)})`);
+}
+
+/**
+ * Order the bot to walk towards an online player visible in entity range
+ * @param {string} username Target player username
+ * @returns {{ ok: boolean, message?: string, destination?: object, paused?: boolean }} Outcome
+ */
+function orderComeToPlayer(username) {
+  const targetPos = bot.players?.[username]?.entity?.position;
+  if (!targetPos) {
+    return {
+      ok: false,
+      message: `Je ne te vois pas à portée (${username}). Donne-moi tes coordonnées : !goto <x> <y> <z>`
+    };
+  }
+  return setPlayerDestinationOrder({
+    x: targetPos.x,
+    y: targetPos.y,
+    z: targetPos.z,
+    ignoreY: false,
+    requestedBy: username
+  });
 }
 
 /**
@@ -433,7 +553,7 @@ async function handlePortalChatCommand(username, message) {
     }
     const saved = await saveRegisteredPortalCoords(state, coords);
     if (!saved) {
-      bot.chat("Format invalide. Utilise : portal set <x> <y> <z> (ou 'portal set' à côté du portail).");
+      bot.chat("Format invalide. Utilise : !portal set <x> <y> <z> (ou '!portal set' à côté du portail).");
       return true;
     }
     bot.chat(`📍 Portail Nether enregistré en X:${saved.x}, Y:${saved.y}, Z:${saved.z} (actif au palier nether_portal après 3 tours).`);
@@ -456,49 +576,158 @@ async function handlePortalChatCommand(username, message) {
   return false;
 }
 
-// Handle player control commands from chat
-bot.on('chat', async (username, message) => {
-  if (username === bot.username) return;
+// Handle player control commands ($ or !) and direct conversation from chat
+bot.on('chat', async (username, message, translate, jsonMsg) => {
+  if (!username || username === bot.username) return;
+  if (isSystemBroadcast(username, message, translate, jsonMsg)) return;
+  const raw = String(message || '').trim();
+  if (!raw) return;
+
   // Log chat messages for debugging
-  console.log(`[CHAT SERVER] ${username ? username + ': ' : ''}${message}`);
-  const command = message.trim().toLowerCase();
+  console.log(`[CHAT SERVER] ${username}: ${raw}`);
 
-  if (await handlePortalChatCommand(username, message)) {
-    return;
-  }
-
-  if (command === 'dback' || command === '/dback') {
-    const ok = await executeDeathBack();
-    if (!ok) {
-      bot.chat("Aucune position de mort enregistrée pour /dback.");
+  if (!COMMAND_PREFIX_REGEX.test(raw)) {
+    if (raw.startsWith('/')) return;
+    if (config.CHAT_REPLY_ENABLED !== false) {
+      void handlePlayerChat(bot, state, username, raw, {
+        say,
+        onGotoCoords: (dest) => setPlayerDestinationOrder(dest),
+        onComeToPlayer: (playerName) => orderComeToPlayer(playerName),
+        onSetGoal: (objective, qty) => {
+          const parsed = parseGoalCommand(`objectif ${objective} ${qty || 1}`, bot);
+          if (parsed.type !== 'goal') return { ok: false, message: parsed.message };
+          const plan = setManualGoal(bot, state, parsed.objective, parsed.qty);
+          if (plan.satisfied) {
+            clearManualGoal(bot, state);
+            return { ok: true, message: `${plan.chain} Objectif actuel : ${state.currentObjective}` };
+          }
+          return { ok: true, message: `Nouvel objectif : ${parsed.qty}x ${parsed.objective}.` };
+        },
+        onAutoGoal: () => {
+          clearManualGoal(bot, state);
+          return { ok: true, message: `Progression automatique. Objectif : ${state.currentObjective}` };
+        },
+        onStop: () => {
+          state.playerDestination = null;
+          state.isSurviving = false;
+          state.survivalSessionId = (state.survivalSessionId || 0) + 1;
+          state.activeActionId = (state.activeActionId || 0) + 1;
+          bot.pathfinder.setGoal(null);
+          bot.clearControlStates();
+        },
+        onStart: async () => {
+          if (state.isSurviving) return;
+          await autoEquipArmorAndShield(bot);
+          syncObjective(bot, state);
+          state.isSurviving = true;
+          state.survivalSessionId = (state.survivalSessionId || 0) + 1;
+          const sessionId = state.survivalSessionId;
+          await startManagerLoop(bot);
+          void handleSurvivalRequest(bot, sessionId);
+        }
+      });
     }
     return;
   }
 
-  if (command === 'start' && !state.isSurviving) {
+  const body = raw.replace(COMMAND_PREFIX_REGEX, '').trim();
+  const command = body.toLowerCase();
+  if (!command) return;
+
+  if (command === 'help' || command === 'aide') {
+    say('Commandes (! ou $) : start, stop, status, objectif [item|auto], goto <x y z|repère>, viens, plan, inv, coords, waypoints, debug [info], dback, portal set|nether, tokens, help');
+    return;
+  }
+
+  if (await handlePortalChatCommand(username, body)) {
+    return;
+  }
+
+  if (command === 'dback') {
+    const ok = await executeDeathBack();
+    if (!ok) {
+      say("Aucune position de mort enregistrée pour !dback.");
+    }
+    return;
+  }
+
+  if (command === 'start') {
+    if (state.isSurviving) {
+      say("Mode autonome déjà actif.");
+      return;
+    }
     await autoEquipArmorAndShield(bot);
     syncObjective(bot, state);
     state.isSurviving = true;
     state.survivalSessionId = (state.survivalSessionId || 0) + 1;
     const sessionId = state.survivalSessionId;
-    bot.chat(`Starting autonomous mode. Objective : ${state.currentObjective}`);
+    say(`Démarrage mode autonome. Objectif : ${state.currentObjective}`);
     await startManagerLoop(bot);
     await handleSurvivalRequest(bot, sessionId);
     return;
   }
 
   if (command === 'stop') {
+    state.playerDestination = null;
     state.isSurviving = false;
     state.survivalSessionId = (state.survivalSessionId || 0) + 1;
     state.activeActionId = (state.activeActionId || 0) + 1;
     bot.pathfinder.setGoal(null);
     bot.clearControlStates();
-    bot.chat("Stopping autonomous mode.");
+    say("Mode autonome arrêté.");
+    return;
+  }
+
+  if (command === 'status' || command === 'etat' || command === 'état') {
+    sendBotStatusSummary();
+    return;
+  }
+
+  if (command === 'viens' || command === 'come') {
+    const res = orderComeToPlayer(username);
+    if (!res.ok) {
+      say(res.message);
+      return;
+    }
+    const pauseNote = res.paused ? " (en pause : tape !start)" : '';
+    say(`J'arrive vers toi, ${username}${pauseNote} !`);
+    return;
+  }
+
+  if (command === 'goto' || command.startsWith('goto ')) {
+    const arg = body.slice(4).trim();
+    if (!arg) {
+      say('Usage : !goto <x> <y> <z> | !goto <repère>');
+      return;
+    }
+    const parsedCoords = parseCoordinatesTarget(arg);
+    if (parsedCoords) {
+      const res = setPlayerDestinationOrder({ ...parsedCoords, requestedBy: username });
+      const d = res.destination;
+      const coordStr = `${d.x} ${d.ignoreY ? '' : `${d.y} `}${d.z}`.replace(/\s+/g, ' ');
+      const pauseNote = res.paused ? " (en pause : tape !start)" : '';
+      say(`Trajet lancé vers ${coordStr}${pauseNote}.`);
+      return;
+    }
+    const wp = getWaypoint(state, arg.toLowerCase());
+    if (wp) {
+      const res = setPlayerDestinationOrder({ x: wp.x, y: wp.y, z: wp.z, ignoreY: false, requestedBy: username });
+      const pauseNote = res.paused ? " (en pause : tape !start)" : '';
+      say(`Trajet lancé vers le repère '${wp.name}' (${wp.x} ${wp.y} ${wp.z})${pauseNote}.`);
+      return;
+    }
+    const known = listWaypoints(state).map(w => w.name).join(', ') || 'aucun';
+    say(`Destination '${arg}' invalide. Donne <x y z> ou un repère connu (${known}).`);
+    return;
+  }
+
+  if (command === 'objectif' || command === 'goal') {
+    reportCurrentObjective();
     return;
   }
 
   if (command.startsWith('objectif ') || command.startsWith('goal ')) {
-    handleGoalCommand(message);
+    handleGoalCommand(body);
     return;
   }
 
@@ -530,17 +759,24 @@ bot.on('chat', async (username, message) => {
   }
 
   if (command === 'coords' || command === 'pos') {
-    const pos = bot.entity.position.floored();
-    bot.chat(`Current coordinates : X:${pos.x}, Y:${pos.y}, Z:${pos.z}`);
+    const pos = bot.entity?.position?.floored();
+    if (!pos) {
+      say("Position indisponible pour l'instant.");
+      return;
+    }
+    say(`Position : X:${pos.x}, Y:${pos.y}, Z:${pos.z} (${getDimension(bot)})`);
     return;
   }
 
   if (command === 'tokens' || command === 'token') {
     const stats = state.tokenStats;
     const metrics = state.metrics;
-    bot.chat(`Tokens : Joueur [${stats.playerPromptTokens} in / ${stats.playerCompletionTokens} out] | Manager [${stats.managerPromptTokens} in / ${stats.managerCompletionTokens} out] | Total : ${stats.totalTokens}`);
+    say(`Tokens : Joueur [${stats.playerPromptTokens} in / ${stats.playerCompletionTokens} out] | Manager [${stats.managerPromptTokens} in / ${stats.managerCompletionTokens} out] | Total : ${stats.totalTokens}`);
     say(`Décisions : ${metrics.deterministicDecisions} sans LLM / ${metrics.llmDecisions} via LLM | Manager LLM : ${metrics.managerLlmCalls} | Déblocages : ${metrics.recoveries} | Demandes refusées : ${metrics.refusals || 0}`);
+    return;
   }
+
+  say(`Commande inconnue : '${body.split(/\s+/)[0]}'. Tape !help ou $help.`);
 });
 
 // Suspend autonomous survival on bot death and schedule respawn recovery
@@ -548,7 +784,11 @@ bot.on('death', () => {
   shouldResumeAfterDeath = state.isSurviving;
   respawningAfterDeath = true;
   state.isSurviving = false;
+  state.playerDestination = null;
+  // Invalidate the running session and abort any in-flight action immediately
+  state.survivalSessionId = (state.survivalSessionId || 0) + 1;
   state.activeActionId = (state.activeActionId || 0) + 1;
+  state.activeActionController?.abort(new Error('Bot died'));
   const now = Date.now();
   const rapidRepeatDeath = Boolean(state.lastDeathTime && (now - state.lastDeathTime) < 90000);
   state.lastDeathTime = now;
@@ -580,7 +820,7 @@ bot.on('death', () => {
   clearBadBlocks();
   bot.pathfinder.setGoal(null);
   bot.clearControlStates();
-  bot.chat("Bot died, waiting for respawn to resume progression.");
+  console.log("[DEATH] Bot died, waiting for respawn to resume progression.");
 });
 
 // Display formatted server messages

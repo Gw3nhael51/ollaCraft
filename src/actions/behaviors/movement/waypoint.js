@@ -89,13 +89,126 @@ async function travelTowards(bot, destination, options = {}) {
 }
 
 /**
- * Travel back to a memorized milestone location (portal, spawn bed, stronghold...), one leg per call
+ * Parse a coordinate string into an integer destination, supporting labeled (x/y/z) or 2D/3D numbers
+ * @param {string|object} target Coordinate string or position object
+ * @returns {{ x: number, y: number|null, z: number, ignoreY: boolean }|null} Parsed coordinates or null
+ */
+function parseCoordinatesTarget(target) {
+  if (target && typeof target === 'object' && Number.isFinite(target.x) && Number.isFinite(target.z)) {
+    const hasY = target.y !== null && target.y !== undefined && Number.isFinite(Number(target.y));
+    return {
+      x: Math.round(Number(target.x)),
+      y: hasY ? Math.round(Number(target.y)) : null,
+      z: Math.round(Number(target.z)),
+      ignoreY: !hasY || Boolean(target.ignoreY)
+    };
+  }
+  if (typeof target !== 'string') return null;
+  const text = target.trim();
+  if (!text) return null;
+
+  // Match labeled coordinates in any order (e.g. "x=71 z:90 y=66")
+  const labeled = {};
+  for (const match of text.matchAll(/\b([xyz])\s*[:=]?\s*(-?\d+(?:\.\d+)?)/gi)) {
+    labeled[match[1].toLowerCase()] = Number(match[2]);
+  }
+  if (Number.isFinite(labeled.x) && Number.isFinite(labeled.z)) {
+    const hasY = Number.isFinite(labeled.y);
+    return {
+      x: Math.round(labeled.x),
+      y: hasY ? Math.round(labeled.y) : null,
+      z: Math.round(labeled.z),
+      ignoreY: !hasY
+    };
+  }
+
+  // Reject bare strings that contain alphabetic words other than commas/spaces so waypoint names are preserved
+  const stripped = text.replace(/[,;]/g, ' ').trim();
+  if (!/^-?\d+(?:\.\d+)?(?:\s+-?\d+(?:\.\d+)?){1,2}$/.test(stripped)) {
+    return null;
+  }
+  const nums = stripped.split(/\s+/).map(Number);
+  if (nums.length === 3 && nums.every(Number.isFinite)) {
+    return { x: Math.round(nums[0]), y: Math.round(nums[1]), z: Math.round(nums[2]), ignoreY: false };
+  }
+  if (nums.length === 2 && nums.every(Number.isFinite)) {
+    return { x: Math.round(nums[0]), y: null, z: Math.round(nums[1]), ignoreY: true };
+  }
+  return null;
+}
+
+/**
+ * Travel back to a memorized milestone location, player destination, or raw coordinates, one leg per call
  * @param {object} bot Mineflayer bot instance
  * @param {object} state Global bot state
- * @param {string} target Waypoint name
+ * @param {string|object} target Waypoint name, 'player_destination', or coordinate payload
  * @returns {Promise<{ success: boolean, message: string }>} Travel result
  */
 async function skillGoto(bot, state, target) {
+  const dimension = getDimension(bot);
+
+  if (target === 'player_destination') {
+    const dest = state?.playerDestination;
+    if (!dest || !Number.isFinite(dest.x) || !Number.isFinite(dest.z)) {
+      if (state) state.playerDestination = null;
+      return { success: false, message: 'No active player destination.' };
+    }
+    if (dest.dimension && dest.dimension !== dimension) {
+      state.playerDestination = null;
+      return {
+        success: false,
+        message: `Player destination is in ${dest.dimension} but bot is in ${dimension}; order cleared.`
+      };
+    }
+
+    const coordLabel = `${dest.x} ${dest.ignoreY ? '' : `${dest.y} `}${dest.z}`.replace(/\s+/g, ' ');
+    console.log(`[GOTO] Heading to player destination (${coordLabel})...`);
+    const leg = await travelTowards(bot, dest, { radius: 4, ignoreY: Boolean(dest.ignoreY) });
+
+    if (leg.arrived) {
+      state.playerDestination = null;
+      bot.chat(`Arrivé en ${coordLabel} !`);
+      return { success: true, message: `Arrived at player destination (${coordLabel}).` };
+    }
+    if (leg.progressed) {
+      dest.failedLegs = 0;
+      return { success: true, message: `Moved closer to ${coordLabel}: ${Math.round(leg.remaining)} blocks remaining.` };
+    }
+
+    dest.failedLegs = (dest.failedLegs || 0) + 1;
+    if (dest.failedLegs >= 5) {
+      state.playerDestination = null;
+      bot.chat(`Impossible d'atteindre ${coordLabel}, je reprends ma progression.`);
+      return { success: false, message: `Aborted player destination (${coordLabel}) after repeated stalls.` };
+    }
+    return {
+      success: false,
+      message: `No progress towards ${coordLabel} (${leg.error || 'path blocked'}), ${Math.round(leg.remaining)} blocks remaining.`
+    };
+  }
+
+  const parsedCoords = parseCoordinatesTarget(target);
+  if (parsedCoords) {
+    const travelPoint = {
+      x: parsedCoords.x,
+      y: parsedCoords.ignoreY ? Math.round(bot.entity?.position?.y ?? 64) : parsedCoords.y,
+      z: parsedCoords.z
+    };
+    const coordLabel = `${parsedCoords.x} ${parsedCoords.ignoreY ? '' : `${parsedCoords.y} `}${parsedCoords.z}`.replace(/\s+/g, ' ');
+    console.log(`[GOTO] Heading to coordinates (${coordLabel})...`);
+    const leg = await travelTowards(bot, travelPoint, { radius: 4, ignoreY: parsedCoords.ignoreY });
+    if (leg.arrived) {
+      return { success: true, message: `Arrived at (${coordLabel}).` };
+    }
+    if (leg.progressed) {
+      return { success: true, message: `Moved closer to (${coordLabel}): ${Math.round(leg.remaining)} blocks remaining.` };
+    }
+    return {
+      success: false,
+      message: `No progress towards (${coordLabel}) (${leg.error || 'path blocked'}), ${Math.round(leg.remaining)} blocks remaining.`
+    };
+  }
+
   const name = typeof target === 'string' ? target.toLowerCase().trim() : '';
   const waypoint = getWaypoint(state, name);
   if (!waypoint) {
@@ -103,7 +216,6 @@ async function skillGoto(bot, state, target) {
     return { success: false, message: `Unknown waypoint '${target}'. Known waypoints: ${known}.` };
   }
 
-  const dimension = getDimension(bot);
   if (waypoint.dimension !== dimension) {
     return {
       success: false,
@@ -125,4 +237,4 @@ async function skillGoto(bot, state, target) {
   };
 }
 
-module.exports = { skillGoto, travelTowards, LEG_DISTANCE };
+module.exports = { skillGoto, travelTowards, parseCoordinatesTarget, LEG_DISTANCE };

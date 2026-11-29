@@ -565,7 +565,7 @@ function syncObjective(bot, state) {
     if (previousObjective && previousObjective !== nextObjective) {
       const jumped = nextObjective === shortcut && skippedQuests.length > 0;
       const skipNote = jumped ? ` (j'ai déjà de quoi le fabriquer : je saute ${skippedQuests.join(', ')})` : '';
-      bot.chat(`🚀 NOUVEAU PALIER : ${state.currentObjective}${skipNote}`);
+      console.log(`🚀 NOUVEAU PALIER : ${state.currentObjective}${skipNote}`);
       const previousStatus = jumped && skippedQuests.includes(previousObjective) ? 'inutile' : 'terminé';
       state.lastActionResult = {
         ...state.lastActionResult,

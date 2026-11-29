@@ -86,7 +86,7 @@ function skillWiki(bot, target) {
   if (block) response += formatBlockWikiSection(mcData, block);
   if (item) response += formatItemWikiSection(mcData, item, Boolean(block));
 
-  bot.chat(`Checked wiki for: ${target}`);
+  console.log(`[WIKI] Checked wiki for: ${target}`);
   return { success: true, message: response.trim() };
 }
 

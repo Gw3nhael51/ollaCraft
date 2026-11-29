@@ -35,18 +35,18 @@ const MANAGER_JSON_SCHEMA = {
 };
 
 /**
- * Sélectionner le schéma de sortie structurée selon le rôle de l'agent
- * @param {string} role Rôle de l'appelant ('joueur' ou 'manager')
- * @returns {object} Schéma JSON strict
+ * Select the structured output JSON schema matching the agent role
+ * @param {string} role Caller role ('joueur' or 'manager')
+ * @returns {object} Strict JSON schema
  */
 function getFormatSchema(role) {
   return role === 'manager' ? MANAGER_JSON_SCHEMA : PLAYER_JSON_SCHEMA;
 }
 
 /**
- * Enregistrer la consommation de tokens de la requête dans les statistiques globales
- * @param {object} data Réponse brute de l'API Ollama
- * @param {string} role Rôle de l'agent ('joueur' ou 'manager')
+ * Record token consumption from an Ollama response into global session stats
+ * @param {object} data Raw response payload from Ollama API
+ * @param {string} role Agent role ('joueur' or 'manager')
  */
 function recordTokenUsage(data, role) {
   if (!state?.tokenStats) return;
@@ -69,13 +69,13 @@ function recordTokenUsage(data, role) {
 }
 
 /**
- * Interroger le modèle Ollama local pour obtenir une décision JSON structurée
- * @param {string} promptText Prompt complet envoyé au modèle
- * @param {string} [modelName] Nom du modèle Ollama cible
- * @param {string} [role] Rôle de l'appelant ('joueur' ou 'manager')
- * @param {object} [options={}] Options d'inférence
- * @param {number} [options.temperature=0.1] Température d'échantillonnage (augmentée quand le bot stagne)
- * @returns {Promise<object|null>} Décision JSON analysée ou null en cas d'échec
+ * Query the local Ollama model for a structured JSON decision
+ * @param {string} promptText Full prompt sent to the model
+ * @param {string} [modelName] Target Ollama model name
+ * @param {string} [role] Caller role ('joueur' or 'manager')
+ * @param {object} [options={}] Inference options
+ * @param {number} [options.temperature=0.1] Sampling temperature (raised while the bot stagnates)
+ * @returns {Promise<object|null>} Parsed JSON decision or null on failure
  */
 async function askOllama(promptText, modelName = config.OLLAMA_MODEL_PLAYER, role = 'joueur', options = {}) {
   try {
@@ -173,4 +173,100 @@ function parseModelJson(raw) {
   return null;
 }
 
-module.exports = { askOllama, getFormatSchema, parseModelJson, PLAYER_JSON_SCHEMA, MANAGER_JSON_SCHEMA };
+const CHAT_REPLY_SCHEMA = {
+  type: 'object',
+  properties: {
+    reply: { type: 'string', maxLength: 180 },
+    intent: {
+      type: 'string',
+      enum: ['chat', 'goto_coords', 'come_to_player', 'set_objective', 'auto_objective', 'stop', 'start']
+    },
+    x: { type: 'number' },
+    y: { type: 'number' },
+    z: { type: 'number' },
+    objective: { type: 'string', maxLength: 40 },
+    qty: { type: 'integer', minimum: 1, maximum: 64 }
+  },
+  required: ['reply', 'intent']
+};
+
+/**
+ * Query Ollama for a conversational chat reply paired with an optional structured action intent
+ * @param {string} promptText Full conversational prompt sent to the model
+ * @param {string} [modelName=config.OLLAMA_MODEL_PLAYER] Target Ollama model name
+ * @param {object} [options={}] Inference options
+ * @param {number} [options.temperature=0.4] Sampling temperature for natural replies
+ * @param {number} [options.numPredict=180] Maximum generated tokens for short chat output
+ * @returns {Promise<{ reply: string, intent: string, x?: number, y?: number, z?: number, objective?: string, qty?: number }|null>} Parsed chat payload or null
+ */
+async function askOllamaChat(promptText, modelName = config.OLLAMA_MODEL_PLAYER, options = {}) {
+  try {
+    const host = config.OLLAMA_HOST || 'http://localhost:11434';
+    const temperature = Number.isFinite(options.temperature) ? Math.min(1, Math.max(0, options.temperature)) : 0.4;
+    const numPredict = Number.isFinite(options.numPredict) && options.numPredict > 0 ? options.numPredict : 180;
+    const response = await fetch(`${host}/api/generate`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      signal: AbortSignal.timeout(20000),
+      body: JSON.stringify({
+        model: modelName,
+        prompt: promptText,
+        stream: false,
+        format: CHAT_REPLY_SCHEMA,
+        think: false,
+        keep_alive: config.OLLAMA_KEEP_ALIVE,
+        options: {
+          temperature,
+          num_ctx: config.OLLAMA_NUM_CTX,
+          num_predict: numPredict
+        }
+      })
+    });
+
+    const data = await response.json();
+    if (data.error) {
+      console.error("Ollama chat error :", data.error);
+      return null;
+    }
+
+    recordTokenUsage(data, 'joueur');
+    const raw = (data.response || '').trim();
+    if (!raw) return null;
+
+    const start = raw.indexOf('{');
+    const end = raw.lastIndexOf('}');
+    if (start !== -1 && end > start) {
+      try {
+        const parsed = JSON.parse(raw.slice(start, end + 1));
+        if (parsed && typeof parsed === 'object') {
+          return {
+            reply: typeof parsed.reply === 'string' ? parsed.reply : '',
+            intent: typeof parsed.intent === 'string' ? parsed.intent : 'chat',
+            ...(Number.isFinite(parsed.x) ? { x: parsed.x } : {}),
+            ...(Number.isFinite(parsed.y) ? { y: parsed.y } : {}),
+            ...(Number.isFinite(parsed.z) ? { z: parsed.z } : {}),
+            ...(typeof parsed.objective === 'string' ? { objective: parsed.objective } : {}),
+            ...(Number.isInteger(parsed.qty) ? { qty: parsed.qty } : {})
+          };
+        }
+      } catch {
+        // Fall through to plain text wrapper when JSON parsing fails
+      }
+    }
+
+    return { reply: raw, intent: 'chat' };
+  } catch (error) {
+    console.warn("Error communicating with Ollama chat :", error.message);
+    return null;
+  }
+}
+
+module.exports = {
+  askOllama,
+  askOllamaChat,
+  getFormatSchema,
+  parseModelJson,
+  PLAYER_JSON_SCHEMA,
+  MANAGER_JSON_SCHEMA,
+  CHAT_REPLY_SCHEMA
+};
