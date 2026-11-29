@@ -2,11 +2,8 @@ name: OllaCraftSpectator
 version: '${version}'
 main: com.ollacraft.spectator.OllaCraftSpectatorPlugin
 api-version: '1.20'
-description: Suivi spectateur automatique et scoreboard temps réel pour le bot OllaCraft.
+description: Live right-side stats scoreboard for the OllaCraft autonomous bot.
 commands:
-  follow:
-    description: Activer ou désactiver le suivi spectateur du bot
-    usage: /follow [on|off|status]
   ollahud:
     description: Afficher ou masquer le scoreboard OllaCraft
     usage: /ollahud [on|off|reload]

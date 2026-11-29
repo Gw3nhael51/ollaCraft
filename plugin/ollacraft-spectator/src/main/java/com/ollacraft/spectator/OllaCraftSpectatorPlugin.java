@@ -13,12 +13,11 @@ import org.bukkit.scheduler.BukkitTask;
 import java.util.List;
 
 /**
- * Paper plugin entry point managing spectator follow mode and live bot scoreboard
+ * Paper plugin entry point managing the right-side live bot stats scoreboard
  */
 public class OllaCraftSpectatorPlugin extends JavaPlugin {
     private StatusPoller statusPoller;
     private ScoreboardManager scoreboardManager;
-    private SpectatorFollowManager followManager;
     private BukkitTask scoreboardTask;
 
     /**
@@ -30,28 +29,24 @@ public class OllaCraftSpectatorPlugin extends JavaPlugin {
 
         statusPoller = new StatusPoller(this);
         scoreboardManager = new ScoreboardManager(this, statusPoller);
-        followManager = new SpectatorFollowManager(this, scoreboardManager);
-        scoreboardManager.setFollowManager(followManager);
 
-        getServer().getPluginManager().registerEvents(followManager, this);
+        getServer().getPluginManager().registerEvents(scoreboardManager, this);
 
         statusPoller.start();
-        followManager.start();
         scoreboardTask = Bukkit.getScheduler().runTaskTimer(this, () -> scoreboardManager.updateAll(), 20L, 20L);
 
-        registerCommand("follow");
         registerCommand("ollahud");
 
         String botName = getConfig().getString("bot-name", "Ollama");
         boolean autoHud = getConfig().getBoolean("auto-hud-on-join", true);
-        boolean autoFollow = getConfig().getBoolean("auto-follow-on-join", true);
-        for (Player online : Bukkit.getOnlinePlayers()) {
-            if (online.getName().equalsIgnoreCase(botName)) continue;
-            if (autoHud) scoreboardManager.enableHud(online);
-            if (autoFollow) followManager.enableFollow(online);
+        if (autoHud) {
+            for (Player online : Bukkit.getOnlinePlayers()) {
+                if (online.getName().equalsIgnoreCase(botName)) continue;
+                scoreboardManager.enableHud(online);
+            }
         }
 
-        getLogger().info("OllaCraftSpectator activé pour le bot '" + botName + "'.");
+        getLogger().info("OllaCraftSpectator enabled for bot '" + botName + "'.");
     }
 
     /**
@@ -63,7 +58,6 @@ public class OllaCraftSpectatorPlugin extends JavaPlugin {
             scoreboardTask.cancel();
             scoreboardTask = null;
         }
-        if (followManager != null) followManager.stop();
         if (statusPoller != null) statusPoller.stop();
         if (scoreboardManager != null) scoreboardManager.clearAll();
     }
@@ -81,7 +75,7 @@ public class OllaCraftSpectatorPlugin extends JavaPlugin {
     }
 
     /**
-     * Handle /follow and /ollahud player and console commands
+     * Handle the /ollahud player and console command
      * @param sender Command sender
      * @param command Executed command
      * @param label Alias used
@@ -91,8 +85,11 @@ public class OllaCraftSpectatorPlugin extends JavaPlugin {
     @Override
     public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
         String cmd = command.getName().toLowerCase();
+        if (!"ollahud".equals(cmd)) {
+            return false;
+        }
 
-        if ("ollahud".equals(cmd) && args.length > 0 && "reload".equalsIgnoreCase(args[0])) {
+        if (args.length > 0 && "reload".equalsIgnoreCase(args[0])) {
             reloadConfig();
             statusPoller.start();
             sender.sendMessage(Component.text("[OllaCraft] Configuration rechargée.", NamedTextColor.AQUA));
@@ -104,47 +101,24 @@ public class OllaCraftSpectatorPlugin extends JavaPlugin {
             return true;
         }
 
-        if ("follow".equals(cmd)) {
-            String mode = args.length > 0 ? args[0].toLowerCase() : "toggle";
-            if ("status".equals(mode)) {
-                followManager.sendStatus(player);
-                return true;
-            }
-            boolean enable = switch (mode) {
-                case "on", "true" -> true;
-                case "off", "false" -> false;
-                default -> !followManager.isFollowing(player.getUniqueId());
-            };
-            if (enable) {
-                followManager.enableFollow(player);
-            } else {
-                followManager.disableFollow(player);
-            }
-            followManager.sendStatus(player);
-            return true;
+        String mode = args.length > 0 ? args[0].toLowerCase() : "toggle";
+        boolean enable = switch (mode) {
+            case "on", "true" -> true;
+            case "off", "false" -> false;
+            default -> !scoreboardManager.isHudEnabled(player.getUniqueId());
+        };
+        if (enable) {
+            scoreboardManager.enableHud(player);
+        } else {
+            scoreboardManager.disableHud(player);
         }
-
-        if ("ollahud".equals(cmd)) {
-            String mode = args.length > 0 ? args[0].toLowerCase() : "toggle";
-            boolean enable = switch (mode) {
-                case "on", "true" -> true;
-                case "off", "false" -> false;
-                default -> !scoreboardManager.isHudEnabled(player.getUniqueId());
-            };
-            if (enable) {
-                scoreboardManager.enableHud(player);
-            } else {
-                scoreboardManager.disableHud(player);
-            }
-            player.sendMessage(Component.text("[OllaCraft] Scoreboard : " + (enable ? "ON" : "OFF"),
-                    enable ? NamedTextColor.GREEN : NamedTextColor.YELLOW));
-            return true;
-        }
-        return false;
+        player.sendMessage(Component.text("[OllaCraft] Scoreboard : " + (enable ? "ON" : "OFF"),
+                enable ? NamedTextColor.GREEN : NamedTextColor.YELLOW));
+        return true;
     }
 
     /**
-     * Provide tab completion suggestions for /follow and /ollahud
+     * Provide tab completion suggestions for /ollahud
      * @param sender Command sender
      * @param command Executed command
      * @param alias Alias used
@@ -153,10 +127,9 @@ public class OllaCraftSpectatorPlugin extends JavaPlugin {
      */
     @Override
     public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {
-        if (args.length != 1) return List.of();
-        String cmd = command.getName().toLowerCase();
-        if ("follow".equals(cmd)) return List.of("on", "off", "status");
-        if ("ollahud".equals(cmd)) return List.of("on", "off", "reload");
+        if (args.length == 1 && "ollahud".equals(command.getName().toLowerCase())) {
+            return List.of("on", "off", "reload");
+        }
         return List.of();
     }
 }

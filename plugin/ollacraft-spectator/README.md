@@ -1,6 +1,6 @@
 # OllaCraftSpectator (Plugin Paper 1.20.4)
 
-Plugin serveur Paper 1.20.4 permettant à n'importe quel joueur (TLauncher vanilla sans mod) de suivre automatiquement le bot en spectateur et de voir ses stats IA en scoreboard.
+Plugin serveur Paper 1.20.4 affichant les stats temps réel du bot dans le scoreboard à droite de l'écran pour n'importe quel joueur (TLauncher vanilla sans mod client).
 
 ## Compilation
 
@@ -20,5 +20,4 @@ Le `.jar` est généré dans `plugin/ollacraft-spectator/build/libs/ollacraft-sp
 
 ## Commandes en jeu
 
-- `/follow [on|off|status]` : active/désactive le mode spectateur automatique sur le bot (y compris lors des respawns et changements de dimension).
 - `/ollahud [on|off|reload]` : affiche/masque le scoreboard temps réel à droite de l'écran ou recharge `config.yml`.

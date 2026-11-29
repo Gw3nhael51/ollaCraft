@@ -9,6 +9,10 @@ import org.bukkit.Location;
 import org.bukkit.Statistic;
 import org.bukkit.World;
 import org.bukkit.entity.Player;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.Listener;
+import org.bukkit.event.player.PlayerJoinEvent;
+import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.bukkit.scoreboard.Criteria;
 import org.bukkit.scoreboard.DisplaySlot;
@@ -25,7 +29,7 @@ import java.util.UUID;
 /**
  * Per-player sidebar scoreboard displaying compact live bot telemetry without flicker
  */
-public class ScoreboardManager {
+public class ScoreboardManager implements Listener {
     private static final String OBJECTIVE_NAME = "ollacraft";
     private static final String[] ENTRIES = {
             "§0§r", "§1§r", "§2§r", "§3§r", "§4§r", "§5§r", "§6§r",
@@ -66,7 +70,6 @@ public class ScoreboardManager {
     private final JavaPlugin plugin;
     private final StatusPoller poller;
     private final Map<UUID, Scoreboard> playerBoards = new HashMap<>();
-    private SpectatorFollowManager followManager;
     private String trackedObjectiveId;
     private long objectiveStartedAtMs;
     private int lastKnownDeaths;
@@ -83,11 +86,37 @@ public class ScoreboardManager {
     }
 
     /**
-     * Link the follow manager so the sidebar reflects spectator status
-     * @param followManager Spectator follow manager instance
+     * Enable the sidebar HUD automatically when a human player joins
+     * @param event Bukkit player join event
      */
-    public void setFollowManager(SpectatorFollowManager followManager) {
-        this.followManager = followManager;
+    @EventHandler
+    public void onPlayerJoin(PlayerJoinEvent event) {
+        Player player = event.getPlayer();
+        if (isBot(player)) return;
+        if (plugin.getConfig().getBoolean("auto-hud-on-join", true)) {
+            Bukkit.getScheduler().runTaskLater(plugin, () -> {
+                if (player.isOnline()) enableHud(player);
+            }, 20L);
+        }
+    }
+
+    /**
+     * Remove the custom scoreboard when a player disconnects
+     * @param event Bukkit player quit event
+     */
+    @EventHandler
+    public void onPlayerQuit(PlayerQuitEvent event) {
+        disableHud(event.getPlayer());
+    }
+
+    /**
+     * Check whether a Bukkit player matches the configured bot username
+     * @param player Candidate player
+     * @return True when the player is the tracked bot
+     */
+    private boolean isBot(Player player) {
+        String botName = plugin.getConfig().getString("bot-name", "Ollama");
+        return player != null && player.getName().equalsIgnoreCase(botName);
     }
 
     /**
