@@ -335,12 +335,19 @@ function buildReactPrompt(bot, state, environment, craftingTable) {
   const { harvestable, unharvestable } = classifyOresByHarvestability(bot, exposedOres);
   const harvestableKeys = Object.keys(harvestable);
   const orePromptText = formatOrePromptText(harvestable, unharvestable);
-  const detectedFrame = state.currentObjective === 'nether_portal' ? findPortalFrameCandidate(bot, 32) : null;
-  const portalFrameHint = detectedFrame
-    ? (detectedFrame.isComplete
-      ? `\n    - PORTAIL COMPLET ÉTEINT DÉTECTÉ en (${detectedFrame.base.x}, ${detectedFrame.base.y}, ${detectedFrame.base.z}, axe ${detectedFrame.axis}) : utilise 'portal' avec un briquet pour l'allumer !`
-      : `\n    - DÉBUT DE PORTAIL DÉTECTÉ (${detectedFrame.presentCount}/10 obsidienne) en (${detectedFrame.base.x}, ${detectedFrame.base.y}, ${detectedFrame.base.z}, axe ${detectedFrame.axis}) : exécute immédiatement l'action 'portal' (target 'none') — NE mine PAS l'obsidienne.`)
-    : '';
+  const portalId = bot.registry?.blocksByName?.nether_portal?.id;
+  const activePortal = portalId && typeof bot.findBlock === 'function'
+    ? bot.findBlock({ matching: portalId, maxDistance: 32 })
+    : null;
+  const detectedFrame = state.currentObjective === 'nether_portal' && !activePortal ? findPortalFrameCandidate(bot, 32) : null;
+  // Report active portal separately so the model never treats it as unlit
+  const portalFrameHint = activePortal
+    ? `\n    - PORTAIL DU NETHER ACTIF DÉTECTÉ en (${activePortal.position.x}, ${activePortal.position.y}, ${activePortal.position.z}) : exécute immédiatement l'action 'portal' (target 'none') pour y entrer !`
+    : (detectedFrame
+      ? (detectedFrame.isComplete
+        ? `\n    - PORTAIL COMPLET ÉTEINT DÉTECTÉ en (${detectedFrame.base.x}, ${detectedFrame.base.y}, ${detectedFrame.base.z}, axe ${detectedFrame.axis}) : utilise 'portal' avec un briquet pour l'allumer !`
+        : `\n    - DÉBUT DE PORTAIL DÉTECTÉ (${detectedFrame.presentCount}/10 obsidienne) en (${detectedFrame.base.x}, ${detectedFrame.base.y}, ${detectedFrame.base.z}, axe ${detectedFrame.axis}) : exécute immédiatement l'action 'portal' (target 'none') — NE mine PAS l'obsidienne.`)
+      : '');
   const storageHint = state.currentObjective === 'nether_portal'
     ? "Pour 'nether_portal', NE fabrique PAS de coffre et n'utilise PAS 'chest' : les surplus encombrants sont gérés automatiquement. Concentre-toi sur 'explore' (cible 'lava') puis 'portal'."
     : "Si ton inventaire est trop encombré (terre, diorite, granit, blocs en surplus), fabrique un coffre ('craft' cible 'chest'), pose-le ('place' cible 'chest') et utilise \"chest\".";

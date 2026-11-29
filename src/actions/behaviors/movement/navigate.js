@@ -6,7 +6,7 @@ const { getBestToolForBlock, isWoodLog, isPlanks, hasToolType, countItem } = req
 const { isBadBlock, hasTerrainAbove, isBelowSurface, estimateSurfaceY, rememberLava, getKnownLava, forgetLava } = require('../../../perception/environment');
 const { markLavaClusterBad, fillBucketFromSource, emptyLavaBucketSafely } = require('../world/portal');
 const { getOreDepthHint } = require('../../../minecraft/knowledge');
-const { escapeWater, isInLiquid } = require('./water');
+const { escapeWater, isInLiquid, isLavaBlock } = require('./water');
 
 // Exploration hints naming creatures that only live on the surface (trees are recognized separately)
 const SURFACE_TARGETS = new Set(['sheep', 'chicken', 'cow', 'pig', 'spider', 'enderman', 'wool', 'feather', 'string', 'sapling', 'apple']);
@@ -173,18 +173,57 @@ async function swimToDryLand(bot, maxDistance = 36) {
 }
 
 /**
+ * Check whether the bot actually stands in or touches lava right now (ignoring stale post-respawn flags)
+ * @param {object} bot Mineflayer bot instance
+ * @returns {boolean} True if lava blocks are present at the bot position
+ */
+function isActuallyInLava(bot) {
+  if (!bot.entity?.isInLava) return false;
+  if (typeof bot.blockAt !== 'function' || !bot.entity?.position) return true;
+  const pos = bot.entity.position.floored ? bot.entity.position.floored() : new Vec3(
+    Math.floor(bot.entity.position.x),
+    Math.floor(bot.entity.position.y),
+    Math.floor(bot.entity.position.z)
+  );
+  // Confirm lava blocks actually surround the bot body
+  for (let dx = -1; dx <= 1; dx++) {
+    for (let dy = 0; dy <= 1; dy++) {
+      for (let dz = -1; dz <= 1; dz++) {
+        if (isLavaBlock(bot.blockAt(pos.offset(dx, dy, dz)))) return true;
+      }
+    }
+  }
+  return false;
+}
+
+/**
  * Attempt to extricate bot from holes, water or obstacles by breaking ceiling or swimming
  * @param {object} bot Mineflayer bot instance
  * @returns {Promise<{ success: boolean, message: string }>} Result of unstuck procedure
  */
 async function skillUnstuck(bot) {
-  bot.chat("Freeing myself...");
   console.log("[UNSTUCK] Launching unstuck procedure.");
   bot.clearControlStates();
 
+  // Handle lava escape separately before falling back to water swimming
+  if (isActuallyInLava(bot)) {
+    console.log("[UNSTUCK] Bot is in lava: escaping to dry ground...");
+    bot.setControlState?.('jump', true);
+    const reachedDry = await swimToDryLand(bot, 24);
+    bot.clearControlStates?.();
+    const stillInLava = isActuallyInLava(bot);
+    return {
+      success: reachedDry && !stillInLava,
+      message: stillInLava
+        ? "Still exposed to lava after escape attempt."
+        : "Escaped lava onto dry ground."
+    };
+  }
+
   // In water the only goal is air, then dry ground. Floating up is not enough in a flooded cave: the escape
   // searches a real route (diving or digging when needed) and reports honestly when the bot is still in water
-  if (isInLiquid(bot)) {
+  const reallyInWater = Boolean(bot.entity?.isInWater) || (isInLiquid(bot) && !bot.entity?.isInLava);
+  if (reallyInWater) {
     console.log("[UNSTUCK] Bot is in water: looking for a way out...");
     if (countItem(bot, 'bucket') > 0) {
       await fillBucketFromSource(bot, 'water').catch(() => {});
@@ -1021,6 +1060,52 @@ async function stepTowardsWater(bot, waterBlock) {
 }
 
 /**
+ * Pick a safe walkable fortress block (spawner or nether_bricks) to patrol inside the Nether fortress
+ * @param {object} bot Mineflayer bot instance
+ * @param {number|null} headingRad Preferred exploration heading in radians
+ * @returns {{ x: number, y: number, z: number, kind: string }|null} Patrol target or null
+ */
+function findFortressPatrolTarget(bot, headingRad) {
+  if (!bot.entity?.position || typeof bot.findBlock !== 'function') return null;
+  const pos = bot.entity.position;
+  const spawnerId = bot.registry?.blocksByName?.spawner?.id;
+  if (spawnerId) {
+    const spawner = bot.findBlock({ matching: spawnerId, maxDistance: 64 });
+    if (spawner?.position) {
+      const horiz = Math.hypot(spawner.position.x - pos.x, spawner.position.z - pos.z);
+      if (horiz > 6) {
+        return { x: spawner.position.x, y: spawner.position.y, z: spawner.position.z, kind: 'spawner' };
+      }
+    }
+  }
+
+  const brickId = bot.registry?.blocksByName?.nether_bricks?.id;
+  if (!brickId || typeof bot.findBlocks !== 'function') return null;
+  const candidates = bot.findBlocks({ matching: brickId, maxDistance: 36, count: 40 }) || [];
+  let best = null;
+  let bestScore = -Infinity;
+  for (const brickPos of candidates) {
+    const horiz = Math.hypot(brickPos.x - pos.x, brickPos.z - pos.z);
+    if (horiz < 12 || horiz > 36 || Math.abs(brickPos.y - pos.y) > 8) continue;
+    if (typeof bot.blockAt === 'function') {
+      const above1 = bot.blockAt(brickPos.offset(0, 1, 0));
+      const above2 = bot.blockAt(brickPos.offset(0, 2, 0));
+      const clear1 = !above1 || above1.name === 'air' || above1.name === 'cave_air';
+      const clear2 = !above2 || above2.name === 'air' || above2.name === 'cave_air';
+      if (!clear1 || !clear2) continue;
+    }
+    const angle = Math.atan2(brickPos.z - pos.z, brickPos.x - pos.x);
+    const alignment = headingRad === null ? 0 : Math.cos(angle - headingRad);
+    const score = alignment * 10 + horiz * 0.2;
+    if (score > bestScore) {
+      bestScore = score;
+      best = { x: brickPos.x, y: brickPos.y + 1, z: brickPos.z, kind: 'nether_bricks' };
+    }
+  }
+  return best;
+}
+
+/**
  * Explore surroundings by walking towards outward coordinates or nearby portal targets
  * @param {object} bot Mineflayer bot instance
  * @param {object|null} [state=null] Global bot state
@@ -1091,10 +1176,18 @@ async function skillExplore(bot, state = null, target = null) {
     }
   }
 
+  const isRelocating = cleanTarget === 'relocate' || leavingSpawn;
+  const portalId = bot.registry?.blocksByName?.nether_portal?.id;
+  const hasActivePortal = Boolean(portalId && typeof bot.findBlock === 'function' && bot.findBlock({ matching: portalId, maxDistance: 48 }));
+  const hasPortalWaypoint = Boolean(state?.waypoints?.nether_portal && state.waypoints.nether_portal.dimension === 'overworld');
+  const alreadyHasPortal = hasActivePortal || hasPortalWaypoint;
+
   let attemptedAscent = false;
   let climbedToSurface = false;
   const needsWaterForPortal = Boolean(
     bot.game?.dimension !== 'the_nether' &&
+    !isRelocating &&
+    !alreadyHasPortal &&
     state?.currentObjective === 'nether_portal' &&
     countItem(bot, 'water_bucket') === 0 &&
     countItem(bot, 'obsidian') < 10 &&
@@ -1118,8 +1211,10 @@ async function skillExplore(bot, state = null, target = null) {
     cleanTarget === 'crafting_table' ||
     cleanTarget === 'base'
   );
+  // Skip lava descent when relocating or when a portal is already known
   const seekingLava = bot.game?.dimension !== 'the_nether' && !seekingWater && !seekingDiamond && !seekingSurface && (
-    state?.currentObjective === 'nether_portal' || (cleanTarget === 'lava' && !state?.currentObjective)
+    cleanTarget === 'lava' ||
+    (!isRelocating && !alreadyHasPortal && state?.currentObjective === 'nether_portal')
   );
 
   if (seekingWater) {
@@ -1209,6 +1304,7 @@ async function skillExplore(bot, state = null, target = null) {
     }
   }
 
+  const inNether = String(bot.game?.dimension || '').includes('nether');
   const curPos = bot.entity.position;
   recentExplorePositions.push({ x: curPos.x, z: curPos.z });
   if (recentExplorePositions.length > EXPLORE_WINDOW_SIZE) {
@@ -1221,13 +1317,33 @@ async function skillExplore(bot, state = null, target = null) {
   } else if (trappedInBox) {
     currentExploreHeadingRad = (currentExploreHeadingRad + Math.PI * 0.5) % (Math.PI * 2);
     recentExplorePositions = [{ x: curPos.x, z: curPos.z }];
-    console.log("[EXPLORE] Box trap detected (<32x32 over 4+ cycles); rotating +90 deg & enabling dig breakout.");
+    console.log(inNether
+      ? "[EXPLORE] Box trap detected in Nether; rotating +90 deg without digging."
+      : "[EXPLORE] Box trap detected (<32x32 over 4+ cycles); rotating +90 deg & enabling dig breakout.");
   } else if (!leavingSpawn) {
     const deltaRad = (crypto.randomInt(-20, 21) * Math.PI) / 180;
     currentExploreHeadingRad = ((currentExploreHeadingRad + deltaRad) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2);
   }
 
-  const allowDig = isEnclosed || trappedInBox;
+  // Patrol along nether bricks or toward a blaze spawner inside fortresses
+  if (inNether && cleanTarget === 'fortress') {
+    const patrol = findFortressPatrolTarget(bot, currentExploreHeadingRad);
+    if (patrol) {
+      try {
+        console.log(`[EXPLORE] Patrolling fortress towards ${patrol.kind} at (${patrol.x}, ${patrol.y}, ${patrol.z})...`);
+        await moveExploreStep(bot, patrol.x, patrol.z, true, Math.min(12000, Math.max(4000, remainingMs())));
+        return { success: true, message: `Patrolled fortress towards ${patrol.kind}.` };
+      } catch (patrolErr) {
+        if (Math.hypot(bot.entity.position.x - curPos.x, bot.entity.position.z - curPos.z) >= 6) {
+          return { success: true, message: `Moved along fortress towards ${patrol.kind}.` };
+        }
+        console.warn('[EXPLORE] Fortress patrol impeded:', patrolErr.message);
+      }
+    }
+  }
+
+  // Never dig breakout tunnels in the Nether to avoid dropping into lava
+  const allowDig = inNether ? false : (isEnclosed || trappedInBox);
   let distance = allowDig ? crypto.randomInt(12, 18) : crypto.randomInt(16, 24);
   // One stride long enough to clear the protected radius instead of several short ones
   if (leavingSpawn) distance = 28;
@@ -1256,7 +1372,7 @@ async function skillExplore(bot, state = null, target = null) {
       const fallbackZ = Math.round(nowPos.z + Math.sin(currentExploreHeadingRad) * 12);
       try {
         const retryTimeout = Math.min(12000, remainingMs() - 2000);
-        await moveExploreStep(bot, fallbackX, fallbackZ, false, retryTimeout);
+        await moveExploreStep(bot, fallbackX, fallbackZ, inNether, retryTimeout);
         return { success: true, message: "Exploratory movement completed along alternate route." };
       } catch (retryErr) {
         const postRetryPos = bot.entity.position;

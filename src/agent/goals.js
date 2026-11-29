@@ -19,6 +19,7 @@ const GOAL_ALIASES = new Map([
   ['perle', 'ender_pearl'], ['perle_de_l_ender', 'ender_pearl'],
   ['oeil', 'ender_eye'], ['œil', 'ender_eye'], ['oeil_de_l_ender', 'ender_eye'],
   ['baton_de_blaze', 'blaze_rod'], ['poudre_de_blaze', 'blaze_powder'],
+  ['fortress', 'blaze_rod'], ['forteresse', 'blaze_rod'], ['nether_fortress', 'blaze_rod'], ['blaze', 'blaze_rod'],
   ['nether', 'nether_portal'], ['portail', 'nether_portal'], ['portail_du_nether', 'nether_portal'],
   ['end', 'end_portal'], ['portail_de_l_end', 'end_portal'],
   ['dragon', 'ender_dragon']
@@ -52,9 +53,10 @@ function isKnownObjective(name, bot = null) {
  * @returns {{ type: 'auto' }|{ type: 'goal', objective: string, qty: number }|{ type: 'error', message: string }} Parsed command
  */
 function parseGoalCommand(message, bot = null) {
-  const words = String(message || '').trim().toLowerCase().split(/\s+/).slice(1);
+  const normalized = String(message || '').trim().replace(/^[!$]\s*/, '');
+  const words = normalized.toLowerCase().split(/\s+/).slice(1);
   if (words.length === 0) {
-    return { type: 'error', message: "Usage : objectif <item> [quantité] | objectif auto" };
+    return { type: 'error', message: "Usage : !objectif <item> [quantité] | !objectif auto" };
   }
   if (words.length === 1 && AUTO_KEYWORDS.has(words[0])) {
     return { type: 'auto' };

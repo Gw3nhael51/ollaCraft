@@ -286,6 +286,24 @@ async function strikePortalFrame(bot, flint, portalBasePos, existingPortalId) {
 }
 
 /**
+ * Resolve the lowest nether_portal block in the column so the bot walks into the base of the portal
+ * @param {object} bot Mineflayer bot instance
+ * @param {object} portalBlock Detected nether_portal block
+ * @returns {object} Lowest portal coordinate
+ */
+function resolvePortalEntryPos(bot, portalBlock) {
+  let pos = portalBlock.position;
+  if (!pos || typeof bot.blockAt !== 'function') return pos;
+  // Walk down the portal column to target the lowest block at foot level
+  for (let step = 0; step < 6; step++) {
+    const below = bot.blockAt(pos.offset(0, -1, 0));
+    if (below?.name !== 'nether_portal') break;
+    pos = below.position || pos.offset(0, -1, 0);
+  }
+  return pos;
+}
+
+/**
  * Ignite a portal frame and stand inside until transported to the Nether
  * @param {object} bot Mineflayer bot instance
  * @param {object} portalBasePos Bottom-left inner coordinate of the portal frame
@@ -294,6 +312,8 @@ async function strikePortalFrame(bot, flint, portalBasePos, existingPortalId) {
  * @returns {Promise<{ success: boolean, message: string }>}
  */
 async function igniteAndEnterPortal(bot, portalBasePos, axis = 'x', state = null) {
+  const startActionId = state?.activeActionId;
+  const isAborted = () => Boolean(state && startActionId !== undefined && state.activeActionId !== startActionId);
   const existingPortalId = bot.registry.blocksByName.nether_portal?.id;
   let portalBlock = existingPortalId ? bot.findBlock({ matching: existingPortalId, maxDistance: 24 }) : null;
 
@@ -310,9 +330,11 @@ async function igniteAndEnterPortal(bot, portalBasePos, axis = 'x', state = null
     return { success: false, message: "Portal frame could not be ignited or no active 'nether_portal' found nearby." };
   }
 
+  const entryPos = resolvePortalEntryPos(bot, portalBlock);
+
   if (state) {
     // Remember where the portal is so the bot can come back to it after a death
-    saveWaypoint(state, 'nether_portal', portalBlock.position, getDimension(bot), 'Nether portal (Overworld side)');
+    saveWaypoint(state, 'nether_portal', entryPos, getDimension(bot), 'Nether portal (Overworld side)');
 
     // The respawn point must be set next to the portal before leaving the Overworld
     const bed = await ensureSpawnBed(bot, state, 'spawn_bed', { reuseRange: 48, acceptRemote: true });
@@ -325,18 +347,59 @@ async function igniteAndEnterPortal(bot, portalBasePos, axis = 'x', state = null
     if (bed.placed) console.log(`[PORTAL] ${bed.message}`);
   }
 
+  if (isAborted()) {
+    return { success: false, message: 'Portal entry cancelled.' };
+  }
+
   let navTimer = null;
   try {
-    console.log(`[PORTAL] Entering Nether portal at (${portalBlock.position.x}, ${portalBlock.position.y}, ${portalBlock.position.z})...`);
+    console.log(`[PORTAL] Entering Nether portal at (${entryPos.x}, ${entryPos.y}, ${entryPos.z})...`);
     const { GoalBlock } = goals;
-    const gotoPromise = bot.pathfinder.goto(new GoalBlock(portalBlock.position.x, portalBlock.position.y, portalBlock.position.z));
+    const gotoPromise = bot.pathfinder.goto(new GoalBlock(entryPos.x, entryPos.y, entryPos.z));
     const timeoutPromise = new Promise((_, reject) => {
       navTimer = setTimeout(() => reject(new Error("Navigation timeout towards portal")), 12000);
     });
     await Promise.race([gotoPromise, timeoutPromise]).catch(() => {});
+  } finally {
+    if (navTimer) clearTimeout(navTimer);
+    bot.pathfinder?.setGoal?.(null);
+    bot.clearControlStates?.();
+  }
 
-    // Wait inside portal block for dimension transition (up to 8 seconds)
-    await bot.waitForTicks(160);
+  try {
+    if (isAborted()) {
+      return { success: false, message: 'Portal entry cancelled.' };
+    }
+
+    // Push into the portal center if the bot stopped just outside the frame
+    if (
+      getDimension(bot) !== 'the_nether' &&
+      bot.entity?.position &&
+      typeof bot.lookAt === 'function' &&
+      typeof bot.setControlState === 'function' &&
+      typeof bot.waitForTicks === 'function'
+    ) {
+      const center = new Vec3(entryPos.x + 0.5, entryPos.y + 0.5, entryPos.z + 0.5);
+      const horizDist = Math.hypot(center.x - bot.entity.position.x, center.z - bot.entity.position.z);
+      if (horizDist > 0.7) {
+        await bot.lookAt(center, true).catch(() => {});
+        bot.setControlState('forward', true);
+        for (let ticks = 0; ticks < 30; ticks += 5) {
+          if (getDimension(bot) === 'the_nether' || isAborted()) break;
+          const distNow = Math.hypot(center.x - bot.entity.position.x, center.z - bot.entity.position.z);
+          if (distNow <= 0.6) break;
+          await bot.waitForTicks(5);
+        }
+        bot.clearControlStates?.();
+      }
+    }
+
+    if (isAborted()) {
+      return { success: false, message: 'Portal entry cancelled.' };
+    }
+
+    // Wait inside the portal block until the server completes dimension transfer
+    await waitForDimension(bot, 'the_nether', 160, isAborted);
 
     if (getDimension(bot) === 'the_nether') {
       if (state && bot.entity?.position) {
@@ -345,11 +408,11 @@ async function igniteAndEnterPortal(bot, portalBasePos, axis = 'x', state = null
       return { success: true, message: "Successfully transitioned into the Nether!" };
     }
 
-    return { success: true, message: "Nether portal ignited and entered. Waiting for server dimension transfer." };
+    return { success: false, message: "Portal reached but server did not transfer dimension to the Nether; retry." };
   } catch (err) {
     return { success: false, message: `Failed to enter Nether portal : ${err.message}` };
   } finally {
-    if (navTimer) clearTimeout(navTimer);
+    bot.clearControlStates?.();
   }
 }
 
@@ -358,13 +421,14 @@ async function igniteAndEnterPortal(bot, portalBasePos, axis = 'x', state = null
  * @param {object} bot Mineflayer bot instance
  * @param {string} expectedDimension Normalized dimension name
  * @param {number} [ticksLeft=160] Remaining ticks to wait
+ * @param {Function|null} [shouldAbort=null] Optional predicate cancelling the wait early
  * @returns {Promise<boolean>} True once the bot is in the expected dimension
  */
-async function waitForDimension(bot, expectedDimension, ticksLeft = 160) {
+async function waitForDimension(bot, expectedDimension, ticksLeft = 160, shouldAbort = null) {
   if (getDimension(bot) === expectedDimension) return true;
-  if (ticksLeft <= 0) return false;
+  if (ticksLeft <= 0 || (shouldAbort && shouldAbort())) return false;
   await bot.waitForTicks(10);
-  return waitForDimension(bot, expectedDimension, ticksLeft - 10);
+  return waitForDimension(bot, expectedDimension, ticksLeft - 10, shouldAbort);
 }
 
 /**
@@ -1857,6 +1921,7 @@ module.exports = {
   emptyLavaBucketSafely,
   pourBucketAtFace,
   igniteAndEnterPortal,
+  resolvePortalEntryPos,
   buildObsidianFrame,
   findPlacementReference,
   hasCompletePortalFrame,

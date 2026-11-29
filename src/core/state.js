@@ -46,6 +46,7 @@ module.exports = {
   progressFile: null,
   netherPortalAttempts: 0,
   registeredPortalCoords: null,
+  playerDestination: null,
   lastActionResult: {
     action: 'none',
     target: 'none',
@@ -60,6 +61,7 @@ module.exports = {
   isManagerThinking: false,
   cyclesSinceLastManager: 0,
   activeActionId: 0,
+  activeActionController: null,
   survivalSessionId: 0,
   // Failure memory, stagnation counters and forced decisions (managed by agent/recovery.js)
   recovery: null,

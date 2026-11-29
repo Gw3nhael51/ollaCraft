@@ -666,7 +666,7 @@ test('Ollama configuration supports custom host and structured outputs schemas c
 });
 
 test('Target sanitization filters out hallucinated text', () => {
-  // Tester : Nettoyer un texte verbeux issu du LLM
+  // Strip verbose LLM reasoning from a target string
   const verboseDecision = {
     action: 'craft',
     target: "planks_oak_planks_from_logs_in_inventory_and_mine_more_if_needed_but_first_craft_planks_to_clear_space_for_chest_or_table_logic: I have logs",
@@ -676,7 +676,7 @@ test('Target sanitization filters out hallucinated text', () => {
   assert.equal(resolved.action, 'craft');
   assert.equal(resolved.target, 'none');
 
-  // Tester : Conserver une cible valide
+  // Preserve a clean valid target identifier
   const validDecision = { action: 'mine', target: 'oak_log', qty: 3 };
   const resolvedValid = resolvePlayerDecision(validDecision);
   assert.equal(resolvedValid.action, 'mine');
@@ -685,7 +685,7 @@ test('Target sanitization filters out hallucinated text', () => {
 });
 
 test('Structural refactoring step 1 exposes new modules and action primitives', () => {
-  // Charger : Vérifier les modules relocalisés de la nouvelle structure
+  // Load relocated modules from the refactored directory layout
   const directDispatcher = require('../src/actions/dispatcher');
   const directLoop = require('../src/agent/loop');
   const directManager = require('../src/agent/manager');
@@ -706,7 +706,7 @@ test('Structural refactoring step 1 exposes new modules and action primitives', 
   assert.equal(typeof directEnvironment.scanEnvironment, 'function');
   assert.equal(typeof directWikiData.getMcData, 'function');
 
-  // Vérifier : Contrôler l'exposition des primitives élémentaires
+  // Verify exported low-level action primitives
   const primMovement = require('../src/actions/primitives/movement');
   const primBlocks = require('../src/actions/primitives/blocks');
   const primItems = require('../src/actions/primitives/items');
@@ -1979,4 +1979,133 @@ test('tryAssignPortalOrNetherGoal ignites a complete unlit portal frame instead 
   } finally {
     Object.assign(state, prev);
   }
+});
+
+test('igniteAndEnterPortal targets lowest portal block and fails when dimension does not transfer', async () => {
+  const { Vec3 } = require('vec3');
+  const { igniteAndEnterPortal } = require('../src/actions/behaviors/world/portal');
+  const portalId = mcData.blocksByName.nether_portal.id;
+  let gotoTarget = null;
+
+  const bot = {
+    registry: mcData,
+    game: { dimension: 'overworld' },
+    entity: { position: new Vec3(4, 62, 115) },
+    inventory: { items: () => [] },
+    findBlock: ({ matching }) => (
+      matching === portalId ? { name: 'nether_portal', type: portalId, position: new Vec3(2, 64, 113) } : null
+    ),
+    blockAt: (pos) => {
+      if (pos.x === 2 && pos.z === 113 && pos.y >= 62 && pos.y <= 64) {
+        return { name: 'nether_portal', position: pos };
+      }
+      if (pos.x === 3 && pos.y === 65 && pos.z === 116) {
+        return { name: 'white_bed', position: pos };
+      }
+      return { name: 'obsidian', position: pos };
+    },
+    pathfinder: {
+      goto: async (goal) => { gotoTarget = goal; },
+      setGoal: () => {}
+    },
+    clearControlStates: () => {},
+    waitForTicks: async () => {}
+  };
+
+  const localState = {
+    activeActionId: 1,
+    waypoints: { spawn_bed: { x: 3, y: 65, z: 116, dimension: 'overworld' } },
+    milestones: { active_spawn: 'spawn_bed' }
+  };
+
+  const res = await igniteAndEnterPortal(bot, null, 'x', localState);
+  assert.equal(gotoTarget.y, 62);
+  assert.equal(res.success, false);
+  assert.match(res.message, /did not transfer dimension/);
+});
+
+test('skillExplore relocate skips deep lava descent when nether_portal waypoint already exists', async () => {
+  const { Vec3 } = require('vec3');
+  const { skillExplore } = require('../src/skills/navigate');
+  let descended = false;
+
+  const bot = {
+    registry: mcData,
+    game: { dimension: 'overworld' },
+    entity: { position: new Vec3(3, 64, 115), isInWater: false },
+    inventory: { items: () => [{ name: 'diamond_pickaxe', count: 1 }] },
+    findBlock: () => null,
+    blockAt: () => ({ name: 'air', boundingBox: 'empty' }),
+    pathfinder: {
+      goto: async (goal) => {
+        if (goal && typeof goal.isEnd === 'function' && goal.x === undefined && goal.z === undefined) {
+          descended = true;
+        }
+      },
+      setGoal: () => {},
+      movements: { canDig: true, allow1by1towers: true }
+    },
+    clearControlStates: () => {}
+  };
+
+  const localState = {
+    currentObjective: 'nether_portal',
+    waypoints: { nether_portal: { x: 2, y: 62, z: 113, dimension: 'overworld' } }
+  };
+
+  const res = await skillExplore(bot, localState, 'relocate');
+  assert.equal(res.success, true);
+  assert.equal(descended, false);
+  assert.doesNotMatch(res.message, /Descended/i);
+});
+
+test('getNetherDecision patrols inside fortress instead of bouncing back with goto', () => {
+  const { Vec3 } = require('vec3');
+  const planner = require('../src/agent/planner');
+  const brickId = mcData.blocksByName.nether_bricks.id;
+
+  const bot = {
+    registry: mcData,
+    game: { dimension: 'the_nether' },
+    entity: { position: new Vec3(10, 63, 104) },
+    entities: {},
+    findBlock: ({ matching }) => (
+      Array.isArray(matching) && matching.includes(brickId)
+        ? { name: 'nether_bricks', type: brickId, position: new Vec3(12, 62, 104) }
+        : null
+    )
+  };
+
+  const localState = {
+    currentObjective: 'blaze_rod',
+    waypoints: { fortress: { x: 24, y: 63, z: 104, dimension: 'the_nether' } }
+  };
+
+  const decision = planner.getStageDecision(bot, localState);
+  assert.equal(decision.action, 'explore');
+  assert.equal(decision.target, 'fortress');
+});
+
+test('getReliableProcedureDecision executes reliable goto subGoal deterministically', () => {
+  const decision = getReliableProcedureDecision({
+    managerDirective: 'Retour au portail',
+    managerSubGoal: { action: 'goto', target: 'nether_portal', isReliable: true },
+    lastActionResult: { action: 'portal', target: 'none', success: false }
+  });
+  assert.equal(decision.action, 'goto');
+  assert.equal(decision.target, 'nether_portal');
+});
+
+test('parseGoalCommand maps fortress aliases to blaze_rod', () => {
+  const { parseGoalCommand } = require('../src/agent/goals');
+  assert.deepEqual(parseGoalCommand('objectif fortress', { registry: mcData }), {
+    type: 'goal',
+    objective: 'blaze_rod',
+    qty: 1
+  });
+  assert.deepEqual(parseGoalCommand('objectif forteresse', { registry: mcData }), {
+    type: 'goal',
+    objective: 'blaze_rod',
+    qty: 1
+  });
 });

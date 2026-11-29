@@ -171,21 +171,35 @@ function getSurvivalReflex(bot, state) {
  * Locate a Nether fortress from loaded chunks or from memory, memorizing it as a waypoint
  * @param {object} bot Mineflayer bot instance
  * @param {object} state Global bot state
- * @returns {{ distance: number }|null} Distance to the fortress or null when unknown
+ * @returns {{ distance: number, onFortress: boolean }|null} Distance to the fortress and presence flag, or null when unknown
  */
 function locateFortress(bot, state) {
   const known = getWaypoint(state, 'fortress');
+  let onFortress = false;
+
   if (typeof bot.findBlock === 'function') {
+    const spawnerId = bot.registry?.blocksByName?.spawner?.id;
+    const spawner = spawnerId ? bot.findBlock({ matching: spawnerId, maxDistance: 96 }) : null;
+    if (spawner?.position) {
+      // Anchor the fortress waypoint on the blaze spawner when detected
+      const farFromKnown = !known || Math.hypot(known.x - spawner.position.x, known.z - spawner.position.z) > 12;
+      if (farFromKnown) saveWaypoint(state, 'fortress', spawner.position, 'the_nether', 'Nether fortress');
+    }
+
     const ids = FORTRESS_BLOCKS.map(name => bot.registry?.blocksByName?.[name]?.id).filter(Boolean);
-    const found = ids.length > 0 ? bot.findBlock({ matching: ids, maxDistance: 96 }) : null;
+    const nearBlock = ids.length > 0 ? bot.findBlock({ matching: ids, maxDistance: 16 }) : null;
+    onFortress = Boolean(nearBlock);
+
+    const found = spawner || nearBlock || (ids.length > 0 ? bot.findBlock({ matching: ids, maxDistance: 96 }) : null);
     if (found?.position) {
-      const farFromKnown = !known || Math.hypot(known.x - found.position.x, known.z - found.position.z) > 48;
-      if (farFromKnown) saveWaypoint(state, 'fortress', found.position, 'the_nether', 'Nether fortress');
-      return { distance: horizontalDistanceTo(bot, getWaypoint(state, 'fortress')) };
+      const updatedKnown = getWaypoint(state, 'fortress');
+      if (!updatedKnown) saveWaypoint(state, 'fortress', found.position, 'the_nether', 'Nether fortress');
+      const targetPos = getWaypoint(state, 'fortress') || found.position;
+      return { distance: horizontalDistanceTo(bot, targetPos), onFortress };
     }
   }
   if (known && known.dimension === 'the_nether') {
-    return { distance: horizontalDistanceTo(bot, known) };
+    return { distance: horizontalDistanceTo(bot, known), onFortress };
   }
   return null;
 }
@@ -203,7 +217,7 @@ function getNetherDecision(bot, state, objective) {
       return makeDecision('fight', 'blaze', 1, 'Blaze en vue : combat pour obtenir des blaze_rod.');
     }
     const fortress = locateFortress(bot, state);
-    if (fortress && fortress.distance > 10) {
+    if (fortress && !fortress.onFortress && fortress.distance > 28) {
       return makeDecision('goto', 'fortress', 1, `Forteresse du Nether repérée à ${Math.round(fortress.distance)} blocs : je m'y rends.`);
     }
     return makeDecision('explore', 'fortress', 1, fortress
@@ -408,6 +422,30 @@ function getPriorityDecision(bot, state) {
   try {
     const reflex = getSurvivalReflex(bot, state);
     if (reflex) return { decision: reflex, deferred: false };
+
+    // Honor a player-requested coordinate destination right after critical survival reflexes
+    if (state.playerDestination) {
+      const dest = state.playerDestination;
+      if (dest.dimension && dest.dimension !== getDimension(bot)) {
+        state.playerDestination = null;
+      } else if (bot.entity?.position) {
+        const horiz = Math.hypot(dest.x - bot.entity.position.x, dest.z - bot.entity.position.z);
+        const vert = dest.ignoreY ? 0 : Math.abs(dest.y - bot.entity.position.y);
+        if (horiz <= 5 && vert <= 7) {
+          state.playerDestination = null;
+        } else {
+          return {
+            decision: makeDecision(
+              'goto',
+              'player_destination',
+              1,
+              `Ordre joueur : je me rends en ${dest.x} ${dest.ignoreY ? '?' : dest.y} ${dest.z}.`
+            ),
+            deferred: false
+          };
+        }
+      }
+    }
 
     // Just out of a flooded cave or mine: do not go back in, look for another area
     if (getDimension(bot) === 'overworld' && isInFloodedZone(bot.entity?.position) &&

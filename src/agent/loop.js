@@ -30,22 +30,6 @@ const ACTION_TIMEOUTS_MS = {
 // Pause before the next cycle: a model call deserves a breather, a planned step does not
 const LLM_CYCLE_DELAY_MS = 1500;
 const PLANNED_CYCLE_DELAY_MS = 500;
-// Planned cycles chain quickly: space out chat announcements so the server's anti-spam never kicks the bot
-const ANNOUNCEMENT_INTERVAL_MS = 2500;
-let lastAnnouncementAt = 0;
-
-/**
- * Announce the chosen action in chat, at a rate the server's spam protection tolerates
- * @param {object} bot Mineflayer bot instance
- * @param {object} decision Decision about to be executed
- */
-function announceDecision(bot, decision) {
-  const now = Date.now();
-  if (now - lastAnnouncementAt < ANNOUNCEMENT_INTERVAL_MS) return;
-  lastAnnouncementAt = now;
-  const safeTarget = decision.target && decision.target !== 'none' ? ` (${decision.target})` : '';
-  bot.chat(`Action : ${decision.action}${safeTarget}`.slice(0, 60));
-}
 
 /**
  * Locate a placed crafting table nearby or at remembered base coordinates
@@ -127,6 +111,7 @@ async function executeDecisionWithTimeout(bot, decision, options = {}) {
   }
 
   const controller = new AbortController();
+  state.activeActionController = controller;
   const dispatchFn = options.dispatchSkillFn || dispatchSkill;
   const skillOptions = isProcedure
     ? {
@@ -136,10 +121,17 @@ async function executeDecisionWithTimeout(bot, decision, options = {}) {
       }
     : options.skillOptions;
 
+  let onAbort = null;
   const timeoutPromise = new Promise((_, reject) => {
+    // Reject immediately if the action controller is aborted externally
+    onAbort = () => reject(controller.signal.reason || new Error('Action execution aborted'));
+    if (controller.signal.aborted) {
+      onAbort();
+      return;
+    }
+    controller.signal.addEventListener('abort', onAbort, { once: true });
     actionTimer = setTimeout(() => {
       controller.abort(new Error("Action execution timeout exceeded"));
-      reject(new Error("Action execution timeout exceeded"));
     }, timeoutLimitMs);
   });
 
@@ -153,6 +145,10 @@ async function executeDecisionWithTimeout(bot, decision, options = {}) {
     return recoverFromActionTimeout(bot);
   } finally {
     if (actionTimer) clearTimeout(actionTimer);
+    if (onAbort) controller.signal.removeEventListener('abort', onAbort);
+    if (state.activeActionController === controller) {
+      state.activeActionController = null;
+    }
   }
 }
 
@@ -246,7 +242,8 @@ const RELIABLE_TARGET_THOUGHTS = new Map([
   ['mine', (target) => `Exécution directe du minage prioritaire '${target}'.`],
   ['craft', (target) => `Exécution directe de la fabrication prioritaire '${target}'.`],
   ['place', (target) => `Placement prioritaire de '${target}'.`],
-  ['smelt', (target) => `Fonte prioritaire de '${target}'.`]
+  ['smelt', (target) => `Fonte prioritaire de '${target}'.`],
+  ['goto', (target) => `Déplacement prioritaire vers '${target}'.`]
 ]);
 
 /**
@@ -403,7 +400,7 @@ async function handleSurvivalRequest(bot, sessionId = state.survivalSessionId, d
     const stuck = detectStuck(bot, state);
     if (stuck.stuck) {
       forceRecovery(bot, state, stuck.reason);
-      bot.chat(`Blocage détecté : ${stuck.reason}`.slice(0, 100));
+      console.log(`[RECOVERY] Blocage détecté : ${stuck.reason}`);
     }
 
     let decision = null;
@@ -434,7 +431,6 @@ async function handleSurvivalRequest(bot, sessionId = state.survivalSessionId, d
     if (decision.thought) {
       console.log(`[AI THOUGHT] ${decision.thought}`);
     }
-    announceDecision(bot, decision);
 
     const rawResult = await executeDecisionWithTimeout(bot, decision, deps);
     if (!isSessionActive(sessionId)) return;
