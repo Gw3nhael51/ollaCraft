@@ -13,7 +13,7 @@ const { skillWiki } = require('../src/skills/wiki');
 const { dispatchSkill } = require('../src/skills/dispatcher');
 const { computeCraftOperations } = require('../src/skills/craft');
 const { computeSmeltPlan } = require('../src/skills/smelt');
-const { skillHunt, isPositionSafeForLoot } = require('../src/skills/combat');
+const { skillHunt, skillFight, isPositionSafeForLoot } = require('../src/skills/combat');
 const { buildObsidianFrame, findCastOriginNearLava, castPortalWithMold, markLavaClusterBad, findBestLavaPool, findPortalFrameCandidate, orientOffset, countScaffoldBlocks, pourBucketAtFace, emptyLavaBucketSafely, executeFallbackPortalTeleport, PORTAL_BUILD_STEPS } = require('../src/skills/portal');
 const { scanEnvironment, clearBadBlocks } = require('../src/utils/environment');
 const { skillPlace } = require('../src/skills/place');
@@ -864,16 +864,18 @@ test('Nether portal prompt skips pickaxe advice and unreachable mold marks lava 
   const moveBot = createMockBot();
   moveBot.clearControlStates = () => {};
   moveBot.pathfinder = {
-    movements: { canDig: true, allow1by1towers: true },
+    movements: { canDig: true, allow1by1towers: true, scafoldingBlocks: [1, 4] },
     setGoal: () => {},
     goto: async () => {
       assert.equal(moveBot.pathfinder.movements.canDig, false);
       assert.equal(moveBot.pathfinder.movements.allow1by1towers, false);
+      assert.deepEqual(moveBot.pathfinder.movements.scafoldingBlocks, []);
     }
   };
   await moveExploreStep(moveBot, 10, 10, true);
   assert.equal(moveBot.pathfinder.movements.canDig, true);
   assert.equal(moveBot.pathfinder.movements.allow1by1towers, true);
+  assert.deepEqual(moveBot.pathfinder.movements.scafoldingBlocks, [1, 4]);
 
   const ceilingBot = createMockBot();
   ceilingBot.entity.position = new Vec3(0, 64, 0);
@@ -2180,4 +2182,57 @@ test('Planner prioritizes safe nearby important drops and skillPickup blacklists
   const okRes = await skillPickup(bot, localState, 'white_wool');
   assert.equal(okRes.success, true);
   clearUnreachableDrops();
+});
+
+test('skillFight disables pathfinder digging, pillaring, and scaffolding during combat tracking and restores them after', async () => {
+  const { Vec3 } = require('vec3');
+  const bot = createMockBot([{ name: 'iron_sword', count: 1 }], 'overworld');
+  bot.entity.position = new Vec3(0, 64, 0);
+  bot.equip = async () => {};
+  bot.lookAt = async () => {};
+  bot.waitForTicks = async () => {};
+  bot.setControlState = () => {};
+  bot.clearControlStates = () => {};
+  bot.blockAt = () => ({ name: 'air', boundingBox: 'empty' });
+
+  const target = {
+    id: 42,
+    name: 'zombie',
+    isValid: true,
+    health: 10,
+    height: 1.8,
+    position: new Vec3(2, 64, 0)
+  };
+  bot.entities = { 42: target };
+
+  let capturedDuringGoal = null;
+  bot.pathfinder = {
+    movements: { canDig: true, allow1by1towers: true, scafoldingBlocks: [1, 4] },
+    setGoal: (goal) => {
+      if (goal) {
+        capturedDuringGoal = {
+          canDig: bot.pathfinder.movements.canDig,
+          allow1by1towers: bot.pathfinder.movements.allow1by1towers,
+          scafoldingBlocks: [...bot.pathfinder.movements.scafoldingBlocks]
+        };
+      }
+    }
+  };
+  bot.attack = (entity) => {
+    entity.health = 0;
+    entity.isValid = false;
+  };
+
+  const res = await skillFight(bot, 'zombie');
+  assert.equal(res.success, true);
+  assert.deepEqual(capturedDuringGoal, {
+    canDig: false,
+    allow1by1towers: false,
+    scafoldingBlocks: []
+  });
+  assert.deepEqual(bot.pathfinder.movements, {
+    canDig: true,
+    allow1by1towers: true,
+    scafoldingBlocks: [1, 4]
+  });
 });

@@ -406,8 +406,18 @@ async function executeCombat(bot, targetEntity) {
 
   const maxDurationMs = 30000;
   const startTime = Date.now();
+  const movements = bot.pathfinder?.movements;
+  const prevCanDig = movements ? movements.canDig : undefined;
+  const prevTower = movements ? movements.allow1by1towers : undefined;
+  const hasScafolding = Boolean(movements && Array.isArray(movements.scafoldingBlocks));
+  const prevScafolding = hasScafolding ? movements.scafoldingBlocks : undefined;
 
   try {
+    if (movements) {
+      movements.canDig = false;
+      movements.allow1by1towers = false;
+      if (hasScafolding) movements.scafoldingBlocks = [];
+    }
     bot.pathfinder.setGoal(new GoalFollow(targetEntity, 2), true);
 
     const deathPos = await combatLoop(bot, targetEntity, startTime, maxDurationMs, startPos);
@@ -428,9 +438,15 @@ async function executeCombat(bot, targetEntity) {
     if (PASSIVE_MOBS.has(entityName)) markUnreachableTarget(targetEntity);
     return { success: false, message: `Combat interrupted against '${entityName}' (timeout or target out of reach).` };
   } catch (err) {
+    return { success: false, message: `Error during combat with '${entityName}' : ${err.message}` };
+  } finally {
+    if (movements) {
+      movements.canDig = prevCanDig;
+      movements.allow1by1towers = prevTower;
+      if (hasScafolding) movements.scafoldingBlocks = prevScafolding;
+    }
     bot.pathfinder.setGoal(null);
     bot.clearControlStates();
-    return { success: false, message: `Error during combat with '${entityName}' : ${err.message}` };
   }
 }
 

@@ -373,11 +373,14 @@ async function moveExploreStep(bot, targetX, targetZ, disableDig = false, timeou
   const hadMovements = Boolean(disableDig && movements);
   const prevCanDig = hadMovements ? movements.canDig : undefined;
   const prevTower = hadMovements ? movements.allow1by1towers : undefined;
+  const hasScafolding = Boolean(hadMovements && Array.isArray(movements.scafoldingBlocks));
+  const prevScafolding = hasScafolding ? movements.scafoldingBlocks : undefined;
 
   try {
     if (hadMovements) {
       movements.canDig = false;
       movements.allow1by1towers = false;
+      if (hasScafolding) movements.scafoldingBlocks = [];
     }
     const { GoalNearXZ } = goals;
     const gotoPromise = bot.pathfinder.goto(new GoalNearXZ(targetX, targetZ, 3));
@@ -390,6 +393,7 @@ async function moveExploreStep(bot, targetX, targetZ, disableDig = false, timeou
     if (hadMovements) {
       movements.canDig = prevCanDig;
       movements.allow1by1towers = prevTower;
+      if (hasScafolding) movements.scafoldingBlocks = prevScafolding;
     }
     bot.pathfinder.setGoal(null);
     bot.clearControlStates();

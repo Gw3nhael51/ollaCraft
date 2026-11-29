@@ -251,7 +251,9 @@ bot.once('spawn', () => {
   const defaultMove = new Movements(bot, mcData);
   defaultMove.allowFreeClear = true; // Clear tall grass during movement
   defaultMove.canDig = true;
-  defaultMove.allow1by1towers = true;
+  defaultMove.allow1by1towers = false;
+  defaultMove.digCost = 6;
+  defaultMove.placeCost = 15;
   const scafolding = [
     'dirt', 'cobblestone', 'netherrack', 'stone', 'diorite', 'andesite',
     'granite', 'cobbled_deepslate', 'deepslate', 'tuff', 'oak_planks', 'end_stone'
