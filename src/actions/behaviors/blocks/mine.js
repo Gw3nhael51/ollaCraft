@@ -5,7 +5,7 @@ const { getBlockDrops, canHarvestBlock, getBlockNamesForTarget } = require('../.
 const {
   isBlockExposedToAir, VALUABLE_ORES, markBadBlock, isBadBlock, isBlockSubmerged, isInFloodedZone
 } = require('../../../perception/environment');
-const { fillBucketFromSource } = require('../world/portal');
+const { fillBucketFromSource, findPortalFrameCandidate, getPortalFrameBlockKeys } = require('../world/portal');
 const { freeInventorySlotIfFull } = require('../items/storage');
 
 const LIQUID_TARGETS = new Map([
@@ -81,10 +81,17 @@ async function equipBestMiningTool(bot, block) {
  */
 function findMineableTargetBlock(bot, targetName, isOpportunistic) {
   const clean = typeof targetName === 'string' ? targetName.toLowerCase().trim() : '';
+  // Protect existing complete or partial Nether portal frames from being dismantled while mining obsidian
+  const protectedFrameKeys = (!isOpportunistic && clean === 'obsidian')
+    ? getPortalFrameBlockKeys(findPortalFrameCandidate(bot, 48))
+    : null;
   const searchWithCandidates = (candidateSet, skipLava = false) => bot.findBlock({
     matching: (block) => {
       if (!block?.position) return candidateSet.has(block?.name);
       if (!candidateSet.has(block.name) || isBadBlock(block.position)) return false;
+      if (protectedFrameKeys?.has(`${Math.floor(block.position.x)},${Math.floor(block.position.y)},${Math.floor(block.position.z)}`)) {
+        return false;
+      }
       // Mining under water is five times slower and is how the bot drowns: only dry blocks are targeted
       if (isBlockSubmerged(bot, block) || isInFloodedZone(block.position)) return false;
       if (skipLava && hasLavaUnderOrAt(bot, block.position)) return false;
