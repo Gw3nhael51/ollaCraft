@@ -504,5 +504,6 @@ module.exports = {
   isHeadSubmerged,
   isInLiquid,
   isBreathableBlock,
+  isLavaBlock,
   isSolidBlock
 };
