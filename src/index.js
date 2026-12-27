@@ -14,6 +14,7 @@ const { handlePlayerChat, isSystemBroadcast } = require('./agent/chatReply');
 const { installSurvivalWatchdog } = require('./agent/watchdog');
 const { startStatusApi } = require('./api/server');
 const { installChatQueue } = require('./core/chat');
+const { createRestartScheduler } = require('./core/reconnect');
 const {
   loadProgress, getDimension, getWaypoint, saveWaypoint, removeWaypoint, listWaypoints,
   setMilestone, horizontalDistanceTo
@@ -830,6 +831,11 @@ bot.on('message', (jsonMsg) => {
   console.log(`[SERVER] ${jsonMsg.toAnsi()}`);
 });
 
+const scheduleRestart = createRestartScheduler({
+  enabled: config.AUTO_RECONNECT,
+  delayMs: config.RECONNECT_DELAY_MS
+});
+
 /**
  * Stop the autonomous survival loop and clear connection flags when the server disconnects
  * @param {string} [reason] Disconnect reason reported by Mineflayer
@@ -842,6 +848,7 @@ function handleDisconnect(reason) {
   state.activeActionId = (state.activeActionId || 0) + 1;
   bot.pathfinder?.setGoal(null);
   bot.clearControlStates?.();
+  scheduleRestart();
 }
 
 // Log disconnections and socket errors

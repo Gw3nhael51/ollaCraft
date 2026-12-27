@@ -121,7 +121,8 @@ async function emptyLavaBucketSafely(bot) {
   const lavaId = bot.registry?.blocksByName?.lava?.id;
   const nearbyLava = lavaId && typeof bot.findBlock === 'function'
     ? bot.findBlock({
-        matching: (b) => b?.type === lavaId && Boolean(findPlacementReference(bot, b.position)),
+        // Mineflayer first tests palette blocks without a position: they must pass or the whole section is skipped
+        matching: (b) => b?.type === lavaId && (!b.position || Boolean(findPlacementReference(bot, b.position))),
         maxDistance: 4.2
       })
     : null;
@@ -146,7 +147,9 @@ async function emptyLavaBucketSafely(bot) {
   const groundBlock = typeof bot.findBlock === 'function'
     ? bot.findBlock({
         matching: (b) => {
-          if (!b?.position || NON_SOLID_BLOCKS.has(b.name)) return false;
+          if (!b || NON_SOLID_BLOCKS.has(b.name) || b.boundingBox === 'empty') return false;
+          // Palette pre-check (no position): keep the section, the exact position is tested afterwards
+          if (!b.position) return true;
           const dist = bot.entity?.position?.distanceTo ? bot.entity.position.distanceTo(b.position) : 0;
           if (dist < 1.8 || dist > 3.6) return false;
           const above = bot.blockAt(b.position.offset(0, 1, 0));
@@ -1882,7 +1885,15 @@ async function skillPortal(bot, state = null, target = null) {
 
   if (countItem(bot, 'water_bucket') === 0) {
     if (countItem(bot, 'bucket') === 0 && countItem(bot, 'lava_bucket') > 0) {
-      await emptyLavaBucketSafely(bot);
+      const emptied = await emptyLavaBucketSafely(bot);
+      if (!emptied) {
+        // The manager stops counting this bucket as usable for a while and crafts another one
+        if (state) state.lavaBucketStuckAt = Date.now();
+        return {
+          success: false,
+          message: "Unable to empty the 'lava_bucket' here. Craft another 'bucket' or move to open ground."
+        };
+      }
     }
     if (countItem(bot, 'bucket') === 0) {
       return {

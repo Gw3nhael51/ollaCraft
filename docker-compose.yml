@@ -20,6 +20,7 @@ services:
     build: .
     container_name: ollacraft-bot
     profiles: ["bot"]
+    restart: on-failure # Relance le bot après une déconnexion, mais pas au démarrage du PC
     network_mode: "host"
     env_file:
       - .env

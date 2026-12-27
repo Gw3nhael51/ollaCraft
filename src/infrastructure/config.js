@@ -33,6 +33,9 @@ module.exports = {
     : ['true', '1', 'yes', 'on'].includes(process.env.MC_AUTH_PLUGIN.trim().toLowerCase()),
   // Minimum delay (ms) between two chat lines sent by the bot, to stay under the server's anti-spam
   CHAT_MIN_INTERVAL_MS: parsePositiveInt(process.env.MC_CHAT_INTERVAL_MS, 1500),
+  // Restart the process after a lost or refused connection (Docker brings it back, see docker-compose.yml)
+  AUTO_RECONNECT: process.env.BOT_AUTO_RECONNECT !== 'false',
+  RECONNECT_DELAY_MS: parsePositiveInt(process.env.BOT_RECONNECT_DELAY_MS, 15000),
   // Enable natural-language replies from Ollama when players chat without a command prefix
   CHAT_REPLY_ENABLED: process.env.BOT_CHAT_REPLY !== 'false',
   // Read-only status API consumed by the stats dashboard (disabled when BOT_API_PORT is 0 or BOT_API_KEY is empty)
