@@ -1,6 +1,7 @@
 const config = require('../infrastructure/config');
 const { isQuestDone, getQuestRequirement, getCarriedItems } = require('../perception/inventory');
 const { getDimension, listWaypoints } = require('../core/progress');
+const { listPostponedStages } = require('../core/stages');
 
 const QUEST_CACHE_TTL_MS = 5000;
 const RECENT_ACTIONS_LIMIT = 8;
@@ -157,6 +158,7 @@ function buildSnapshot(bot, state, options = {}) {
       sub_goal: formatSubGoal(state.managerSubGoal)
     },
     quests: spawned ? buildQuests(bot, state, now) : [],
+    postponed_quests: listPostponedStages(state),
     inventory: spawned ? buildInventory(bot) : {},
     inventory_slots: spawned ? buildInventorySlots(bot) : [],
     equipment: spawned ? buildEquipment(bot) : null,

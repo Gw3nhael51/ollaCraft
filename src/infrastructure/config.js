@@ -88,6 +88,24 @@ module.exports = {
     'end_portal',
     'ender_dragon'
   ],
+  // Stages worth having but not needed to reach the dragon: they can be left for later
+  OPTIONAL_QUESTS: new Set(['shield', 'iron_helmet', 'iron_chestplate', 'iron_leggings', 'iron_boots']),
+  // What a stage may cost without getting any closer to completion, and what makes a postponed one worth retrying
+  STAGE_BUDGET: {
+    maxMs: parsePositiveInt(process.env.STAGE_BUDGET_MINUTES, 15) * 60 * 1000,
+    maxFailures: parsePositiveInt(process.env.STAGE_BUDGET_FAILURES, 40),
+    newZoneDistance: 200,
+    // A cycle never counts for more than this, so a pause or a restart does not eat the budget
+    maxCycleMs: 3 * 60 * 1000,
+    // Tries granted without any new resource: because of a new area, or for the gear wanted before the Nether
+    maxGearTries: 3
+  },
+  // How long a lava_bucket that could not be emptied stops counting as a usable bucket
+  LAVA_BUCKET_STUCK_MS: 5 * 60 * 1000,
+  // Stages worked on at a fixed place by their own long skill: no budget, leaving would ruin the work
+  SITE_BOUND_QUESTS: new Set(['bed', 'end_bed', 'nether_portal', 'stronghold', 'end_portal', 'ender_dragon']),
+  // Optional gear tried again before entering the Nether when it was postponed
+  MIN_NETHER_GEAR: ['iron_helmet', 'shield'],
   QUEST_AMOUNT: {
     cobblestone: 3,
     raw_iron: 3,

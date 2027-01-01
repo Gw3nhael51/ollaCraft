@@ -149,7 +149,8 @@ flowchart TD
 - **Watchdog** ([`src/agent/watchdog.js`](src/agent/watchdog.js)): event-driven guard outside the decision loop. On low air it invalidates the running action, takes the controls back from the pathfinder and queues `unstuck` first.
 - **Water escape** ([`src/actions/behaviors/movement/water.js`](src/actions/behaviors/movement/water.js)): a uniform-cost search over the surrounding cells (swimming one cell costs 1, breaking a block costs its real under-water dig time) returns the quickest route to a breathable cell, preferring dry ground when it is barely further. The route is swum with direct controls because the pathfinder cannot dive. Being in water at all is a survival reflex of the planner, and `environment.js` keeps the flooded areas and the "submerged block" test used by the mining target search.
 - **Hole escape** ([`holeEscape.js`](src/actions/behaviors/movement/holeEscape.js), [`pocket.js`](src/actions/behaviors/movement/pocket.js)): `pocket.js` walks the cells reachable on foot to tell whether walls shut the bot in, at any altitude; water and long drops are openings. On a pillar or a tree top, `holeEscape.js` comes down by breaking the block under the feet. In a hole it stacks blocks, digs a step or lets the pathfinder climb, never next to a liquid, above a drop or inside a portal frame. `pathDiagnostics.js` logs why the pathfinder gives up.
-- **Progress store** ([`src/core/progress.js`](src/core/progress.js)): waypoints, sticky milestones, eye throws and the stronghold estimate are persisted in `data/progress-<host>_<port>_<user>.json`.
+- **Stage postponement** ([`src/core/stages.js`](src/core/stages.js)): the only place deciding that a stage is postponed, blocked or resumed. Armor and shield are postponed once their time or failure budget (`STAGE_BUDGET`) is spent, and come back when resources, area or dimension change. A required stage stays the objective and asks the recovery for another area. A skipped stage is never reported as done. `syncObjective` applies the policy; `/status` lists it as `postponed_quests`.
+- **Progress store** ([`src/core/progress.js`](src/core/progress.js)): postponed stages, waypoints, sticky milestones, eye throws and the stronghold estimate are persisted in `data/progress-<host>_<port>_<user>.json`.
 - **Knowledge fixes** ([`src/minecraft/knowledge.js`](src/minecraft/knowledge.js)): raw resources dropped by ores (`diamond`, `raw_iron`, `coal`...) are mined instead of being resolved to the storage-block decompression recipe, which previously produced circular plans.
 
 ---
@@ -197,6 +198,7 @@ ollaCraft/
 │   ├── index.js                     # Bot bootstrap, AuthMe authentication, server listeners
 │   ├── core/
 │   │   ├── state.js                 # Central runtime state (inventory, base, token stats)
+│   │   ├── stages.js                # Postponed, blocked and resumed stages
 │   │   └── logger.js                # Structured logging utility
 │   ├── infrastructure/
 │   │   ├── config.js                # Models, quest progression chain, action whitelists

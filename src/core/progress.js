@@ -66,7 +66,8 @@ function persistProgress(state) {
       waypoints: state.waypoints || {},
       milestones: state.milestones || {},
       stronghold: state.stronghold || null,
-      endPortal: state.endPortal || null
+      endPortal: state.endPortal || null,
+      stages: state.stages || null
     };
     fs.writeFileSync(state.progressFile, JSON.stringify(payload, null, 2), 'utf8');
     return true;
@@ -95,6 +96,7 @@ function loadProgress(state, filePath = getDefaultProgressFile()) {
     if (parsed?.endPortal && typeof parsed.endPortal === 'object') {
       state.endPortal = { center: null, frameCount: 0, filledCount: 0, ...parsed.endPortal };
     }
+    if (parsed?.stages && typeof parsed.stages === 'object') state.stages = parsed.stages;
     return Object.keys(state.waypoints || {}).length;
   } catch (error) {
     console.warn('[PROGRESS] Failed to load progress:', error.message);

@@ -1,6 +1,7 @@
 const config = require('../infrastructure/config');
 const { syncAdvancementsWithInventory } = require('./advancements');
 const { getDimension, getWaypoint, hasMilestone } = require('../core/progress');
+const { createStagePolicy } = require('../core/stages');
 
 const GENERIC_LOG_NAMES = new Set(['log', 'logs', 'wood', 'bois', 'buche', 'buches', 'bûche', 'bûches', 'tree', 'arbre']);
 const GENERIC_PLANK_NAMES = new Set(['planks', 'plank', 'planche', 'planches']);
@@ -95,6 +96,29 @@ function getCarriedItems(bot) {
     return bot.inventory.items();
   }
   return [];
+}
+
+/**
+ * Tell whether a carried lava_bucket can be emptied and used again instead of crafting another bucket
+ * @param {object} bot Mineflayer bot instance
+ * @param {object|null} state Global bot state
+ * @param {number} [now=Date.now()] Reference timestamp
+ * @returns {boolean} False without one, or when emptying it failed recently
+ */
+function isLavaBucketUsable(bot, state, now = Date.now()) {
+  const failedRecently = Boolean(state?.lavaBucketStuckAt) && now - state.lavaBucketStuckAt < config.LAVA_BUCKET_STUCK_MS;
+  return !failedRecently && countItem(bot, 'lava_bucket') > 0;
+}
+
+/**
+ * Check whether the bot carries furnace fuel
+ * @param {object} bot Mineflayer bot instance
+ * @returns {boolean} True if fuel is available
+ */
+function hasFuel(bot) {
+  return getCarriedItems(bot).some(item => (
+    item.name === 'coal' || item.name === 'charcoal' || item.name.includes('log') || item.name.includes('planks')
+  ));
 }
 
 /**
@@ -344,6 +368,12 @@ const QUEST_EQUIVALENTS = {
   ),
   raw_iron: ['raw_iron', 'iron_ore'],
   bucket: ['bucket', 'water_bucket', 'lava_bucket'],
+  // Water only serves to cast the portal: an empty bucket is a need until a portal (or enough obsidian) exists.
+  // During the casting the water is in the mold, not in the bucket: leaving to fetch more would ruin the site
+  water_bucket: (bot, state) => (
+    countItem(bot, 'water_bucket') > 0 || countItem(bot, 'obsidian') >= 10 || getWaypoint(state, 'nether_portal') ||
+    state?.portalCastOrigin || getDimension(bot) !== 'overworld' || isNetherStageComplete(bot, state) ? 1 : 0
+  ),
   blaze_rod: (bot) => countBlazeRodEquivalent(bot),
   blaze_powder: (bot) => countItem(bot, 'blaze_powder') + countItem(bot, 'ender_eye'),
   ender_pearl: (bot) => countItem(bot, 'ender_pearl') + countItem(bot, 'ender_eye'),
@@ -406,20 +436,18 @@ function isQuestDone(bot, questName, state) {
   if (isQuestDirectlyMet(bot, questName, state)) return true;
 
   const questIndex = config.QUEST_CHAIN.indexOf(questName);
-  const portalIndex = config.QUEST_CHAIN.indexOf('nether_portal');
-  const isPortalReady = isQuestDirectlyMet(bot, 'flint_and_steel', state)
-    && (isQuestDirectlyMet(bot, 'water_bucket', state) || countItem(bot, 'obsidian') >= 10);
-  if (isPortalReady && questIndex !== -1 && portalIndex !== -1 && questIndex < portalIndex && !SPAWN_BED_QUESTS.has(questName)) {
-    return true;
-  }
-
   if (PERSISTENT_GEAR_QUESTS.has(questName) || STRICT_RESOURCE_QUESTS.has(questName)) return false;
 
   if (questIndex === -1) return false;
 
   return config.QUEST_CHAIN
     .slice(questIndex + 1)
-    .some(laterQuest => !SIDE_QUESTS.has(laterQuest) && isQuestDirectlyMet(bot, laterQuest, state));
+    .some(laterQuest => (
+      !SIDE_QUESTS.has(laterQuest) &&
+      // Flint and steel is made without water: owning it says nothing about the bucket
+      !(questName === 'water_bucket' && laterQuest === 'flint_and_steel') &&
+      isQuestDirectlyMet(bot, laterQuest, state)
+    ));
 }
 
 /**
@@ -442,6 +470,27 @@ function isQuestSupersededBy(questName, laterQuest) {
 }
 
 /**
+ * Compute the remaining steps of a quest. A what-if plan must not touch the real memory: station lookups
+ * forget the furnaces or tables they cannot see.
+ * @param {object} bot Mineflayer bot instance
+ * @param {object} state Global bot state
+ * @param {string} questName Quest to plan
+ * @returns {Array<object>|null} Steps, or null when the world data does not allow a plan
+ */
+function planQuest(bot, state, questName) {
+  // Loaded lazily: the knowledge module depends on this one
+  const { resolveGoalPlan } = require('../minecraft/knowledge');
+  const sandbox = { ...state, base: { ...(state?.base || {}) } };
+  try {
+    return resolveGoalPlan(bot, questName, getQuestRequirement(bot, sandbox, questName), sandbox).steps;
+  } catch {
+    return null;
+  }
+}
+
+const stagePolicy = createStagePolicy({ planQuest, hasFuel });
+
+/**
  * Check whether the inventory already holds everything a quest needs, so that only crafting remains
  * @param {object} bot Mineflayer bot instance
  * @param {object} state Global bot state
@@ -450,12 +499,10 @@ function isQuestSupersededBy(questName, laterQuest) {
  */
 function isQuestCraftableNow(bot, state, questName) {
   // Loaded lazily: the knowledge module depends on this one
-  const { getItemKnowledge, resolveGoalPlan } = require('../minecraft/knowledge');
+  const { getItemKnowledge } = require('../minecraft/knowledge');
   if (getItemKnowledge(bot, questName).method !== 'craft') return false;
-  // A what-if plan must not touch the real memory (station lookups forget furnaces or tables they cannot see)
-  const sandbox = { ...state, base: { ...(state?.base || {}) } };
-  const plan = resolveGoalPlan(bot, questName, getQuestRequirement(bot, sandbox, questName), sandbox);
-  return plan.steps.length > 0 && plan.steps.every(step => step.action === 'craft');
+  const steps = planQuest(bot, state, questName);
+  return Boolean(steps?.length) && steps.every(step => step.action === 'craft');
 }
 
 /**
@@ -539,15 +586,27 @@ function syncObjective(bot, state) {
     done.forEach(name => state.completedQuests.add(name));
   }
 
-  const pendingIndex = config.QUEST_CHAIN.findIndex(name => !done.has(name));
+  // Postponed stages are not done: they are only left out of the search for the next objective
+  const postponed = stagePolicy.syncPostponedStages(bot, state, done);
+  // With the portal kit in hand, a pickaxe broken on the way must not send the bot back to mining: left aside, not done
+  const hasPortalKit = isQuestDirectlyMet(bot, 'flint_and_steel', state) && isQuestDirectlyMet(bot, 'water_bucket', state);
+  const skippedTools = hasPortalKit ? TOOL_TIERS.pickaxe.filter(name => !done.has(name)) : [];
+  const settled = new Set([...done, ...postponed, ...skippedTools]);
+  const pendingIndex = config.QUEST_CHAIN.findIndex(name => !settled.has(name));
   let nextObjective = pendingIndex === -1 ? config.QUEST_CHAIN.at(-1) : config.QUEST_CHAIN[pendingIndex];
 
   // Jump over steps the inventory has already made pointless instead of replaying them in order
   let skippedQuests = [];
-  const shortcut = pendingIndex === -1 ? null : findShortcutObjective(bot, state, done, pendingIndex);
+  const shortcut = pendingIndex === -1 ? null : findShortcutObjective(bot, state, settled, pendingIndex);
   if (shortcut) {
-    skippedQuests = config.QUEST_CHAIN.slice(pendingIndex, config.QUEST_CHAIN.indexOf(shortcut)).filter(name => !done.has(name));
+    skippedQuests = config.QUEST_CHAIN.slice(pendingIndex, config.QUEST_CHAIN.indexOf(shortcut)).filter(name => !settled.has(name));
     nextObjective = shortcut;
+  }
+
+  const gearStage = stagePolicy.takeGearStageBeforeNether(bot, state, nextObjective);
+  if (gearStage) {
+    nextObjective = gearStage;
+    postponed.delete(gearStage);
   }
 
   // Nothing else can be pursued inside the End: the only way out is defeating the dragon
@@ -557,7 +616,7 @@ function syncObjective(bot, state) {
 
   if (nextObjective !== state.currentObjective) {
     const previousObjective = state.currentObjective;
-    if (previousObjective) {
+    if (done.has(previousObjective) || skippedQuests.includes(previousObjective)) {
       state.completedQuests?.add(previousObjective);
     }
     state.currentObjective = nextObjective;
@@ -566,7 +625,10 @@ function syncObjective(bot, state) {
       const jumped = nextObjective === shortcut && skippedQuests.length > 0;
       const skipNote = jumped ? ` (j'ai déjà de quoi le fabriquer : je saute ${skippedQuests.join(', ')})` : '';
       console.log(`🚀 NOUVEAU PALIER : ${state.currentObjective}${skipNote}`);
-      const previousStatus = jumped && skippedQuests.includes(previousObjective) ? 'inutile' : 'terminé';
+      let previousStatus = jumped && skippedQuests.includes(previousObjective) ? 'inutile' : 'terminé';
+      if (!done.has(previousObjective) && previousStatus === 'terminé') {
+        previousStatus = postponed.has(previousObjective) ? 'reporté' : 'interrompu';
+      }
       state.lastActionResult = {
         ...state.lastActionResult,
         message: `${state.lastActionResult?.message || ''} | Palier '${previousObjective}' ${previousStatus}. NOUVEL objectif : obtenir '${state.currentObjective}'${skipNote}.`
@@ -848,11 +910,14 @@ module.exports = {
   getQuestRequirement,
   getEyeRequirement,
   syncObjective,
+  stagePolicy,
   getInventorySummary,
   findNearbyCraftingTable,
   hasCraftingTableAccess,
   getAvailableCrafts,
   getCarriedItems,
+  hasFuel,
+  isLavaBucketUsable,
   countBestPlankStack,
   countBestStoneStack,
   STONE_TOOL_MATERIALS,

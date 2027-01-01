@@ -5,7 +5,7 @@ const { getBlockDrops, canHarvestBlock, getBlockNamesForTarget } = require('../.
 const {
   isBlockExposedToAir, VALUABLE_ORES, markBadBlock, isBadBlock, isBlockSubmerged, isInFloodedZone
 } = require('../../../perception/environment');
-const { fillBucketFromSource, findPortalFrameCandidate, getPortalFrameBlockKeys } = require('../world/portal');
+const { fillBucketFromSource, emptyLavaBucketSafely, findPortalFrameCandidate, getPortalFrameBlockKeys } = require('../world/portal');
 const { freeInventorySlotIfFull } = require('../items/storage');
 
 const LIQUID_TARGETS = new Map([
@@ -463,7 +463,12 @@ async function runMiningSteps(bot, state, targetName, remaining, successfullyMin
 async function skillMine(bot, state, targetName, count) {
   const cleanTarget = typeof targetName === 'string' ? targetName.toLowerCase().trim() : '';
   if (LIQUID_TARGETS.has(cleanTarget)) {
-    return fillBucketFromSource(bot, LIQUID_TARGETS.get(cleanTarget));
+    const liquid = LIQUID_TARGETS.get(cleanTarget);
+    if (liquid === 'water' && countItem(bot, 'bucket') === 0 && countItem(bot, 'lava_bucket') > 0 && !await emptyLavaBucketSafely(bot)) {
+      state.lavaBucketStuckAt = Date.now();
+      return { success: false, message: "Unable to empty the 'lava_bucket' here. Move to open ground or craft another 'bucket'." };
+    }
+    return fillBucketFromSource(bot, liquid);
   }
 
   await freeInventorySlotIfFull(bot, 3);

@@ -355,9 +355,12 @@ function hasPlacedStation(bot, state, stationName) {
  * Count how many usable units of an ingredient the bot currently carries
  * @param {object} bot Mineflayer bot instance
  * @param {string} name Ingredient name
+ * @param {object|null} [state=null] Global bot state
  * @returns {number} Usable quantity
  */
-function countUsable(bot, name) {
+function countUsable(bot, name, state = null) {
+  // Filling a bucket with water starts by emptying the lava out of it: no need to craft another one
+  if (name === 'bucket' && invUtils.isLavaBucketUsable(bot, state)) return invUtils.countItem(bot, 'bucket') + 1;
   // Recipes take all planks from a single wood species, so mixed stacks cannot combine
   if (invUtils.GENERIC_PLANK_NAMES.has(name)) return invUtils.countBestPlankStack(bot);
   // Stone tools and furnaces also accept deepslate or blackstone (one species per recipe)
@@ -379,7 +382,7 @@ function collectDependencySteps(bot, targetName, neededCount, state, virtualInve
   const clean = typeof targetName === 'string' ? targetName.toLowerCase().trim() : '';
   if (!clean || visited.has(clean)) return;
 
-  const owned = virtualInventory.get(clean) ?? countUsable(bot, clean);
+  const owned = virtualInventory.get(clean) ?? countUsable(bot, clean, state);
   if (owned >= neededCount) {
     return;
   }

@@ -129,17 +129,6 @@ function hasEdibleFood(bot) {
 }
 
 /**
- * Check whether the bot carries furnace fuel
- * @param {object} bot Mineflayer bot instance
- * @returns {boolean} True if fuel is available
- */
-function hasFuel(bot) {
-  return invUtils.getCarriedItems(bot).some(item => (
-    item.name === 'coal' || item.name === 'charcoal' || item.name.includes('log') || item.name.includes('planks')
-  ));
-}
-
-/**
  * Find an imminent close-range hostile mob threatening the bot on a nearby level
  * @param {object} bot Mineflayer bot instance
  * @param {number} [maxDistance=SELF_DEFENSE_RADIUS] Maximum horizontal/3D distance in blocks
@@ -369,7 +358,7 @@ function adaptPlanStep(bot, step) {
       return invUtils.countItem(bot, step.target) > 0 ? makeDecision('place', step.target, 1, step.reason) : null;
 
     case 'smelt':
-      if (!hasFuel(bot)) {
+      if (!invUtils.hasFuel(bot)) {
         return decideWoodGathering(bot, 'log', 2, 'Aucun combustible pour le four : je coupe du bois.');
       }
       return makeDecision('smelt', step.target, step.qty, step.reason);

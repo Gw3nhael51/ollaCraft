@@ -1,6 +1,7 @@
 const invUtils = require('../perception/inventory');
 const { CLEAR_TERRAIN, readTerrain } = require('../perception/environment');
 const { getDimension, listWaypoints, horizontalDistanceTo } = require('../core/progress');
+const { takeRelocationRequest } = require('../core/stages');
 
 // A failed (action, target) pair stays in memory this long at most
 const FAILURE_TTL_MS = 3 * 60 * 1000;
@@ -161,6 +162,7 @@ function recordOutcome(bot, state, decision, result, now = Date.now()) {
   }
   recovery.lastSignature = signature;
 
+  invUtils.stagePolicy.recordStageOutcome(bot, state, result, now);
   const progress = measureObjectiveProgress(bot, state);
   if (recovery.objectiveName !== state.currentObjective || progress > recovery.objectiveProgress) {
     recovery.cyclesOnObjective = 0;
@@ -315,6 +317,8 @@ function detectStuck(bot, state) {
   // Waiting for the dragon to perch looks like stagnation and wandering near the void is deadly
   if (getDimension(bot) === 'the_end') return { stuck: false, reason: null };
 
+  const blockedStage = takeRelocationRequest(state);
+  if (blockedStage) return { stuck: true, reason: blockedStage };
   if (recovery.consecutiveFailures >= CONSECUTIVE_FAILURE_LIMIT) {
     return { stuck: true, reason: `${recovery.consecutiveFailures} échecs consécutifs` };
   }

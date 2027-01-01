@@ -366,11 +366,12 @@ test('Smelt skill calculates fuel requirements and waits for full batch output',
 test('Progression requires a spawn bed before nether_portal, then stays on nether_portal despite missing pickaxe', () => {
   const botPortalReady = createMockBot([
     { name: 'flint_and_steel', count: 1 },
-    { name: 'water_bucket', count: 1 }
+    { name: 'water_bucket', count: 1 },
+    ...['iron_sword', 'shield', 'iron_helmet', 'iron_chestplate', 'iron_leggings', 'iron_boots'].map(name => ({ name, count: 1 }))
   ]);
   state.waypoints = {};
 
-  // Portal prerequisites skip the gear quests but never the spawn bed
+  // The portal kit makes a missing pickaxe irrelevant, never the spawn bed
   invUtils.syncObjective(botPortalReady, state);
   assert.equal(state.currentObjective, 'bed');
 

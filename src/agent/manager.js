@@ -842,9 +842,6 @@ function tryAssignDiamondFallbackGoal(bot) {
   return assignManagerSubGoal('explore', 'diamond_ore', "Fallback Diamant actif : descends vers Y=-50 et explore pour trouver du 'diamond_ore'.", true);
 }
 
-// How long a lava_bucket that could not be emptied stops counting as a usable bucket
-const LAVA_BUCKET_STUCK_MS = 5 * 60 * 1000;
-
 /**
  * Assign deterministic bucket or water acquisition steps when water_bucket is missing during nether_portal
  * @param {object} bot Mineflayer bot instance
@@ -855,9 +852,7 @@ function tryAssignWaterBucketRecovery(bot, lastFailedPortal) {
   if (invUtils.countItem(bot, 'water_bucket') > 0 || invUtils.countItem(bot, 'obsidian') >= 10) {
     return false;
   }
-  const lavaBucketStuck = Boolean(state.lavaBucketStuckAt) && Date.now() - state.lavaBucketStuckAt < LAVA_BUCKET_STUCK_MS;
-  const hasEmptyOrLavaBucket = invUtils.countItem(bot, 'bucket') > 0
-    || (invUtils.countItem(bot, 'lava_bucket') > 0 && !lavaBucketStuck);
+  const hasEmptyOrLavaBucket = invUtils.countItem(bot, 'bucket') > 0 || invUtils.isLavaBucketUsable(bot, state);
   if (hasEmptyOrLavaBucket) {
     const waterId = bot.registry?.blocksByName?.water?.id;
     const nearbyWater = waterId && typeof bot.findBlock === 'function'

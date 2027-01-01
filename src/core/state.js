@@ -42,6 +42,8 @@ module.exports = {
     frameCount: 0,
     filledCount: 0
   },
+  // Postponed and blocked stages with the budget of the current one (managed by core/stages.js)
+  stages: null,
   // Path of the JSON file persisting waypoints and milestones (null disables persistence, e.g. in tests)
   progressFile: null,
   netherPortalAttempts: 0,
