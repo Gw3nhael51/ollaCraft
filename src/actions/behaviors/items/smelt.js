@@ -1,49 +1,7 @@
 const { goals } = require('mineflayer-pathfinder');
-const { markBadBlock, isBadBlock } = require('../../../perception/environment');
+const { markBadBlock, findTargetFurnace } = require('../../../perception/environment');
+const { getFuelCapacity, findFuelItem } = require('../../../perception/inventory');
 const { freeInventorySlotIfFull } = require('./storage');
-
-/**
- * Locate an accessible furnace block nearby or from base memory
- * @param {object} bot Mineflayer bot instance
- * @param {object} state Global bot state
- * @returns {object|null} Located furnace block or null
- */
-function findTargetFurnace(bot, state) {
-  const furnaceId = bot.registry?.blocksByName?.furnace?.id;
-  const nearby = furnaceId
-    ? bot.findBlock({
-        matching: (block) => block?.type === furnaceId && (!block.position || !isBadBlock(block.position)),
-        maxDistance: 32
-      })
-    : null;
-  if (nearby || !state?.base?.furnace) return nearby;
-
-  const rememberedFurnace = bot.blockAt(state.base.furnace);
-  if (!rememberedFurnace) return null;
-
-  if (rememberedFurnace.name !== 'furnace') {
-    state.base.furnace = null;
-    return null;
-  }
-
-  if (isBadBlock(rememberedFurnace.position || state.base.furnace)) {
-    return null;
-  }
-
-  const dist = bot.entity.position.distanceTo(rememberedFurnace.position);
-  return dist <= 32 ? rememberedFurnace : null;
-}
-
-/**
- * Return how many items a single unit of the given fuel can smelt
- * @param {string} fuelName Fuel item name
- * @returns {number} Smelted items per fuel unit
- */
-function getFuelSmeltCapacity(fuelName) {
-  if (fuelName === 'coal' || fuelName === 'charcoal') return 8;
-  if (fuelName.includes('log') || fuelName.includes('planks')) return 1.5;
-  return 1;
-}
 
 /**
  * Compute optimal input quantity, required fuel quantity, and dynamic timeout for smelting
@@ -55,7 +13,7 @@ function getFuelSmeltCapacity(fuelName) {
 function computeSmeltPlan(requestedQty, availableInputCount, fuelItem) {
   const normalizedQty = Math.max(1, Number.parseInt(requestedQty, 10) || 1);
   const desiredInput = Math.min(normalizedQty, availableInputCount);
-  const capacityPerFuel = getFuelSmeltCapacity(fuelItem.name);
+  const capacityPerFuel = getFuelCapacity(fuelItem.name);
   const maxSmeltableByFuel = Math.max(1, Math.floor(fuelItem.count * capacityPerFuel));
   const inputCount = Math.min(desiredInput, maxSmeltableByFuel);
   const fuelCount = Math.min(fuelItem.count, Math.ceil(inputCount / capacityPerFuel));
@@ -139,7 +97,7 @@ async function skillSmelt(bot, state, targetName, qty) {
     return { success: false, message: `You have no '${targetName}' to smelt.` };
   }
 
-  const fuelItem = bot.inventory.items().find(i => i.name.includes('log') || i.name.includes('planks') || i.name === 'coal' || i.name === 'charcoal');
+  const fuelItem = findFuelItem(bot);
   if (!fuelItem) {
     return { success: false, message: "You have no fuel ('coal', 'log', 'planks') for the furnace." };
   }

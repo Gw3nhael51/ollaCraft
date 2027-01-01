@@ -359,7 +359,10 @@ function adaptPlanStep(bot, step) {
 
     case 'smelt':
       if (!invUtils.hasFuel(bot)) {
-        return decideWoodGathering(bot, 'log', 2, 'Aucun combustible pour le four : je coupe du bois.');
+        const coal = isBlockNearby(bot, 'coal') && canHarvestBlock(bot, 'coal_ore').canHarvest;
+        return coal
+          ? makeDecision('mine', 'coal', 2, 'Aucun combustible pour le four : du charbon est à portée.')
+          : decideWoodGathering(bot, 'log', 2, 'Aucun combustible pour le four : je coupe du bois.');
       }
       return makeDecision('smelt', step.target, step.qty, step.reason);
 
@@ -415,7 +418,24 @@ function getPlanDecision(bot, state) {
 
   const required = invUtils.getQuestRequirement(bot, state, objective);
   const plan = resolveGoalPlan(bot, objective, required, state);
-  return plan.nextAction ? adaptPlanStep(bot, plan.nextAction) : null;
+  if (!plan.nextAction) return null;
+  return getFuelReserveDecision(bot, state, plan) || adaptPlanStep(bot, plan.nextAction);
+}
+
+/**
+ * Cut wood while a tree is in reach when the plan will need the furnace: there is none at the bottom of a mine
+ * @param {object} bot Mineflayer bot instance
+ * @param {object} state Global bot state
+ * @param {{ steps: Array<object>, nextAction: object }} plan Plan of the current objective
+ * @returns {object|null} Mine decision, or null when the fuel is enough or no tree is near
+ */
+function getFuelReserveDecision(bot, state, plan) {
+  if (plan.nextAction.action !== 'mine' || invUtils.isWoodLog(plan.nextAction.target)) return null;
+  const toSmelt = plan.steps.filter(step => step.action === 'smelt').reduce((sum, step) => sum + step.qty, 0);
+  const missing = toSmelt - invUtils.countFuelCapacity(bot);
+  if (missing <= 0 || isActionBlocked(state, 'mine', 'log', Date.now(), bot)) return null;
+  const decision = decideWoodGathering(bot, 'log', Math.ceil(missing / invUtils.getFuelCapacity('log')), 'Réserve de combustible avant de descendre : je coupe du bois.');
+  return decision.action === 'mine' ? decision : null;
 }
 
 /**

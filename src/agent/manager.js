@@ -1,7 +1,7 @@
 const config = require('../infrastructure/config');
 const state = require('../core/state');
 const invUtils = require('../perception/inventory');
-const { scanNearbyEntities, CLEAR_TERRAIN, checkTerrainSituation, isBadBlock } = require('../perception/environment');
+const { findTargetFurnace, scanNearbyEntities, CLEAR_TERRAIN, checkTerrainSituation, isBadBlock } = require('../perception/environment');
 const { askOllama } = require('./ollama');
 const { defaultProcedureMemory, defaultActionRegistry } = require('../actions/dispatcher');
 const { getMcData, getBlockNamesForTarget } = require('../minecraft/wikiData');
@@ -306,7 +306,6 @@ function sanitizeSmeltDecision(bot, target, directive) {
     return { action: 'mine', target, directive: `Miner la ressource requise avant de pouvoir faire fondre ${target}.` };
   }
 
-  const { findTargetFurnace } = require('../actions/behaviors/items/smelt');
   if (!findTargetFurnace(bot, state)) {
     if (invUtils.countItem(bot, 'furnace') > 0) {
       return { action: 'place', target: 'furnace', directive: "Aucun fourneau accessible : pose ton fourneau au sol." };
@@ -771,7 +770,6 @@ function tryAssignIronPickaxeForDiamond(bot) {
 
   const rawIronCount = invUtils.countItem(bot, 'raw_iron') + invUtils.countItem(bot, 'iron_ore');
   if (ironCount + rawIronCount >= 3 && rawIronCount > 0) {
-    const { findTargetFurnace } = require('../actions/behaviors/items/smelt');
     const neededIngots = 3 - ironCount;
     if (findTargetFurnace(bot, state)) {
       const rawTarget = invUtils.countItem(bot, 'raw_iron') > 0 ? 'raw_iron' : 'iron_ore';
@@ -880,7 +878,6 @@ function tryAssignWaterBucketRecovery(bot, lastFailedPortal) {
 
   const rawIronCount = invUtils.countItem(bot, 'raw_iron') + invUtils.countItem(bot, 'iron_ore');
   if (ironCount + rawIronCount >= 3 && rawIronCount > 0) {
-    const { findTargetFurnace } = require('../actions/behaviors/items/smelt');
     const neededIngots = 3 - ironCount;
     if (findTargetFurnace(bot, state)) {
       const rawTarget = invUtils.countItem(bot, 'raw_iron') > 0 ? 'raw_iron' : 'iron_ore';

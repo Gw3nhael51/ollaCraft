@@ -104,6 +104,46 @@ module.exports = {
   // `siteFactor` times longer, and a silence longer than `pauseMs` is a pause, not a blockage. Reconnecting, the last
   // way out, happens at most once every `reconnectEveryMs`
   STUCK: { windowMs: 3 * 60 * 1000, radius: 8, siteFactor: 3, pauseMs: 5 * 60 * 1000, reconnectEveryMs: 30 * 60 * 1000 },
+  // Solid blocks used to bridge, pillar up and cast the portal, the most useful first
+  BUILDING_BLOCKS: [
+    'cobblestone', 'cobbled_deepslate', 'dirt', 'coarse_dirt', 'rooted_dirt', 'stone',
+    'netherrack', 'deepslate', 'tuff', 'andesite', 'diorite', 'granite', 'oak_planks',
+    'spruce_planks', 'birch_planks', 'jungle_planks', 'acacia_planks', 'dark_oak_planks',
+    'mangrove_planks', 'cherry_planks', 'bamboo_planks', 'sandstone'
+  ],
+  // Slots kept free before each action so drops can be picked up, and building blocks kept whatever their kind
+  INVENTORY: { freeSlots: 4, keepBuildingBlocks: 128 },
+  // Resources the run depends on: always picked up, never tossed
+  KEY_ITEMS: new Set([
+    'raw_iron', 'iron_ingot', 'iron_block',
+    'diamond', 'diamond_block',
+    'raw_gold', 'gold_ingot',
+    'obsidian', 'flint', 'coal', 'charcoal',
+    'blaze_rod', 'blaze_powder',
+    'ender_pearl', 'ender_eye',
+    'netherite_ingot', 'ancient_debris',
+    'string', 'feather', 'arrow', 'bow',
+    'bucket', 'water_bucket', 'lava_bucket', 'flint_and_steel'
+  ]),
+  // Food worth picking up and never tossed
+  GOOD_FOOD_ITEMS: new Set([
+    'cooked_beef', 'cooked_porkchop', 'cooked_mutton', 'cooked_chicken',
+    'bread', 'golden_apple', 'enchanted_golden_apple', 'golden_carrot', 'baked_potato',
+    'apple', 'beef', 'porkchop', 'mutton', 'chicken'
+  ]),
+  // Equipment of each kind, from the weakest to the strongest
+  TIERED_EQUIPMENT: [
+    ['wooden_pickaxe', 'stone_pickaxe', 'iron_pickaxe', 'diamond_pickaxe', 'netherite_pickaxe'],
+    ['wooden_sword', 'stone_sword', 'iron_sword', 'diamond_sword', 'netherite_sword'],
+    ['wooden_axe', 'stone_axe', 'iron_axe', 'diamond_axe', 'netherite_axe'],
+    ['leather_helmet', 'golden_helmet', 'chainmail_helmet', 'iron_helmet', 'diamond_helmet', 'netherite_helmet'],
+    ['leather_chestplate', 'golden_chestplate', 'chainmail_chestplate', 'iron_chestplate', 'diamond_chestplate', 'netherite_chestplate'],
+    ['leather_leggings', 'golden_leggings', 'chainmail_leggings', 'iron_leggings', 'diamond_leggings', 'netherite_leggings'],
+    ['leather_boots', 'golden_boots', 'chainmail_boots', 'iron_boots', 'diamond_boots', 'netherite_boots']
+  ],
+  // Items smelted by one unit of each furnace fuel, in the order they are burnt. Wood species are grouped by kind.
+  // Blaze rods and lava buckets burn too, but the run needs them
+  FUELS: new Map([['coal', 8], ['charcoal', 8], ['dried_kelp_block', 20], ['log', 1.5], ['planks', 1.5], ['stick', 0.5]]),
   // A procedure failing this often is left out for a while, then gets a single new try
   PROCEDURE_FAILURES: { limit: 2, exclusionMs: 30 * 60 * 1000 },
   // How long a lava_bucket that could not be emptied stops counting as a usable bucket

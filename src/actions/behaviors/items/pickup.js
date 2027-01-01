@@ -1,4 +1,5 @@
 const { goals } = require('mineflayer-pathfinder');
+const config = require('../../../infrastructure/config');
 const { countItem, isBed, isWool, isWoodLog, isPlanks } = require('../../../perception/inventory');
 const { isPositionSafeForLoot } = require('../combat/combat');
 
@@ -6,34 +7,6 @@ const PICKUP_SEARCH_RADIUS = 16;
 const PICKUP_MAX_VERTICAL_DELTA = 6;
 const PICKUP_TIMEOUT_MS = 8000;
 const UNREACHABLE_DROP_TTL_MS = 2 * 60 * 1000;
-
-const ALWAYS_IMPORTANT_ITEMS = new Set([
-  'raw_iron', 'iron_ingot', 'iron_block',
-  'diamond', 'diamond_block',
-  'raw_gold', 'gold_ingot',
-  'obsidian', 'flint', 'coal', 'charcoal',
-  'blaze_rod', 'blaze_powder',
-  'ender_pearl', 'ender_eye',
-  'netherite_ingot', 'ancient_debris',
-  'string', 'feather', 'arrow', 'bow',
-  'bucket', 'water_bucket', 'lava_bucket', 'flint_and_steel'
-]);
-
-const GOOD_FOOD_ITEMS = new Set([
-  'cooked_beef', 'cooked_porkchop', 'cooked_mutton', 'cooked_chicken',
-  'bread', 'golden_apple', 'enchanted_golden_apple', 'golden_carrot', 'baked_potato',
-  'apple', 'beef', 'porkchop', 'mutton', 'chicken'
-]);
-
-const TIERED_EQUIPMENT = [
-  ['wooden_pickaxe', 'stone_pickaxe', 'iron_pickaxe', 'diamond_pickaxe', 'netherite_pickaxe'],
-  ['wooden_sword', 'stone_sword', 'iron_sword', 'diamond_sword', 'netherite_sword'],
-  ['wooden_axe', 'stone_axe', 'iron_axe', 'diamond_axe', 'netherite_axe'],
-  ['leather_helmet', 'golden_helmet', 'chainmail_helmet', 'iron_helmet', 'diamond_helmet', 'netherite_helmet'],
-  ['leather_chestplate', 'golden_chestplate', 'chainmail_chestplate', 'iron_chestplate', 'diamond_chestplate', 'netherite_chestplate'],
-  ['leather_leggings', 'golden_leggings', 'chainmail_leggings', 'iron_leggings', 'diamond_leggings', 'netherite_leggings'],
-  ['leather_boots', 'golden_boots', 'chainmail_boots', 'iron_boots', 'diamond_boots', 'netherite_boots']
-];
 
 const unreachableDrops = new Map();
 
@@ -113,7 +86,7 @@ function canFitDroppedItem(bot, itemName) {
  * @returns {boolean|null} True for an upgrade, false for equal/worse gear, or null when not tiered gear
  */
 function isUpgradeGear(bot, itemName) {
-  for (const tiers of TIERED_EQUIPMENT) {
+  for (const tiers of config.TIERED_EQUIPMENT) {
     const candidateIdx = tiers.indexOf(itemName);
     if (candidateIdx === -1) continue;
 
@@ -167,11 +140,11 @@ function isImportantDroppedItem(bot, state, itemName) {
     return countItem(bot, 'log') < 4 && countItem(bot, 'planks') < 8;
   }
 
-  if (ALWAYS_IMPORTANT_ITEMS.has(itemName)) return true;
+  if (config.KEY_ITEMS.has(itemName)) return true;
 
-  if (GOOD_FOOD_ITEMS.has(itemName)) {
+  if (config.GOOD_FOOD_ITEMS.has(itemName)) {
     let totalFood = 0;
-    for (const foodName of GOOD_FOOD_ITEMS) {
+    for (const foodName of config.GOOD_FOOD_ITEMS) {
       totalFood += countItem(bot, foodName);
     }
     return totalFood < 16;

@@ -5,8 +5,10 @@ const { getBlockDrops, canHarvestBlock, getBlockNamesForTarget } = require('../.
 const {
   isBlockExposedToAir, VALUABLE_ORES, markBadBlock, isBadBlock, isBlockSubmerged, isInFloodedZone
 } = require('../../../perception/environment');
+const config = require('../../../infrastructure/config');
 const { fillBucketFromSource, emptyLavaBucketSafely, findPortalFrameCandidate, getPortalFrameBlockKeys } = require('../world/portal');
 const { freeInventorySlotIfFull } = require('../items/storage');
+const { canFitDroppedItem } = require('../items/pickup');
 
 const LIQUID_TARGETS = new Map([
   ['water', 'water'],
@@ -200,6 +202,9 @@ async function mineSingleTarget(bot, targetName, state = null, actionId = 0) {
 
   await equipBestMiningTool(bot, targetBlock);
   const expectedDrops = getBlockDrops(bot, targetBlock.name);
+  if (expectedDrops.length > 0 && !expectedDrops.some(name => canFitDroppedItem(bot, name))) {
+    return { success: false, empty: false, message: `Inventory full: '${targetBlock.name}' left in place, its drop would be lost.` };
+  }
   const initialCounts = new Map(expectedDrops.map(name => [name, countItem(bot, name)]));
 
   try {
@@ -471,7 +476,7 @@ async function skillMine(bot, state, targetName, count) {
     return fillBucketFromSource(bot, liquid);
   }
 
-  await freeInventorySlotIfFull(bot, 3);
+  await freeInventorySlotIfFull(bot, config.INVENTORY.freeSlots, state);
   const actionId = state.activeActionId;
   // Cap per-cycle block count to prevent safety timeout overflows
   const targetQuantity = Math.min(3, Math.max(1, count || 1));

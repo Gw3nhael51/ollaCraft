@@ -18,12 +18,7 @@ const NON_SOLID_BLOCKS = new Set([
   'air', 'cave_air', 'void_air', 'water', 'flowing_water', 'lava', 'flowing_lava', 'fire', 'soul_fire'
 ]);
 
-const SCAFFOLD_BLOCKS = [
-  'cobblestone', 'cobbled_deepslate', 'dirt', 'coarse_dirt', 'rooted_dirt', 'stone',
-  'netherrack', 'deepslate', 'tuff', 'andesite', 'diorite', 'granite', 'oak_planks',
-  'spruce_planks', 'birch_planks', 'jungle_planks', 'acacia_planks', 'dark_oak_planks',
-  'mangrove_planks', 'cherry_planks', 'bamboo_planks', 'sandstone'
-];
+const SCAFFOLD_BLOCKS = config.BUILDING_BLOCKS;
 const SCAFFOLD_BLOCK_SET = new Set(SCAFFOLD_BLOCKS);
 
 /**

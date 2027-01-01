@@ -1,19 +1,16 @@
 const { goals } = require('mineflayer-pathfinder');
+const config = require('../../../infrastructure/config');
+const { countItem, getFuelCapacity, getStageItems, isToolOrWeapon } = require('../../../perception/inventory');
 
 // Keep essential and valuable items permanently in inventory
 const ESSENTIAL_ITEMS = new Set([
+  ...config.KEY_ITEMS, ...config.GOOD_FOOD_ITEMS,
   'wooden_pickaxe', 'stone_pickaxe', 'iron_pickaxe', 'diamond_pickaxe', 'netherite_pickaxe',
   'wooden_axe', 'stone_axe', 'iron_axe', 'diamond_axe', 'netherite_axe',
   'iron_sword', 'diamond_sword', 'netherite_sword', 'shield',
   'iron_helmet', 'iron_chestplate', 'iron_leggings', 'iron_boots',
   'diamond_helmet', 'diamond_chestplate', 'diamond_leggings', 'diamond_boots',
-  'torch', 'bucket', 'water_bucket', 'lava_bucket', 'flint_and_steel',
-  'crafting_table', 'furnace',
-  'cooked_beef', 'cooked_porkchop', 'cooked_mutton', 'cooked_chicken', 'bread', 'apple',
-  'diamond', 'raw_iron', 'iron_ingot', 'raw_gold', 'gold_ingot', 'lapis_lazuli',
-  'flint', 'blaze_rod', 'blaze_powder', 'ender_pearl', 'ender_eye', 'obsidian',
-  // The portable crafting table and everything the end-game stages consume
-  'crafting_table', 'bow', 'arrow', 'string', 'feather', 'stick', 'coal', 'charcoal'
+  'torch', 'crafting_table', 'furnace', 'chest', 'lapis_lazuli', 'stick'
 ]);
 
 /**
@@ -38,6 +35,9 @@ const DISPOSABLE_EXACT = new Set([
   'copper_ingot', 'bone', 'egg', 'snowball'
 ]);
 
+// Decorative blocks picked up while digging: no recipe or stage of the run uses them
+const DECORATIVE_REGEX = /terracotta|concrete|calcite|basalt|dripstone|red_sand|_slab$|_stairs$|_carpet$|^magma_block$|^clay|^moss_|^vine$|^glow_lichen$|^ink_sac$|^cactus$/;
+
 /**
  * Determine whether an inventory item is non-essential clutter safe to store or discard
  * @param {object} item Mineflayer inventory item
@@ -45,7 +45,7 @@ const DISPOSABLE_EXACT = new Set([
  */
 function isDisposableItem(item) {
   if (!item?.name || ESSENTIAL_ITEMS.has(item.name) || isBedMaterial(item.name)) return false;
-  if (DISPOSABLE_EXACT.has(item.name)) return true;
+  if (DISPOSABLE_EXACT.has(item.name) || DECORATIVE_REGEX.test(item.name)) return true;
   if (item.name.includes('sapling') || item.name.includes('seeds')) {
     return true;
   }
@@ -211,10 +211,11 @@ function isInventoryCluttered(bot) {
 /**
  * Select non-essential and surplus bulk stacks eligible to be tossed when freeing inventory space
  * @param {Array<object>} items Current inventory item stacks
+ * @param {(item: object) => boolean} [isProtected] Rule telling what must be kept
  * @returns {Array<object>} Ordered list of item stacks safe to toss
  */
-function selectStacksToToss(items) {
-  const disposable = items.filter(item => isDisposableItem(item));
+function selectStacksToToss(items, isProtected = isProtectedItem) {
+  const disposable = items.filter(item => isDisposableItem(item) && !isProtected(item));
   const bulkStacksByName = new Map();
 
   for (const item of items) {
@@ -238,7 +239,67 @@ function selectStacksToToss(items) {
     }
   }
 
-  return [...disposable, ...surplusBulk];
+  const picked = new Set([...disposable, ...surplusBulk]);
+  selectSpareTerrain(items.filter(item => item?.name && !picked.has(item))).forEach(item => picked.add(item));
+  // Last resort: whatever no rule of the run asks for
+  const unknown = items.filter(item => item?.name && !picked.has(item) && !isProtected(item) && !isTerrain(item.name));
+  return [...picked, ...unknown];
+}
+
+/**
+ * Tell whether an item is terrain, limited in quantity by its own rules
+ * @param {string} name Item name
+ * @returns {boolean} True for building blocks, sand and gravel
+ */
+function isTerrain(name) {
+  return BULK_MATERIALS.has(name) || config.BUILDING_BLOCKS.includes(name);
+}
+
+/**
+ * Tell whether an item must never be tossed. The only list of what the run needs.
+ * @param {object} item Inventory item
+ * @param {Set<string>} [needed] Items the current stage asks for
+ * @returns {boolean} True to keep it
+ */
+function isProtectedItem(item, needed = new Set()) {
+  const { name } = item;
+  return needed.has(name) || ESSENTIAL_ITEMS.has(name) || isBedMaterial(name) ||
+    // Gold calms the piglins down, whatever its tier
+    getFuelCapacity(name) > 0 || name.startsWith('golden_');
+}
+
+/**
+ * Tell whether a stack is gear beaten by something better of the same kind
+ * @param {object} bot Mineflayer bot instance
+ * @param {string} name Item name
+ * @returns {boolean} True when a stronger piece is carried or worn
+ */
+function isOutclassedGear(bot, name) {
+  const tiers = config.TIERED_EQUIPMENT.find(list => list.includes(name));
+  return Boolean(tiers?.slice(tiers.indexOf(name) + 1).some(better => countItem(bot, better) > 0));
+}
+
+/**
+ * Select the stacks left aside by the per-kind limit: one stack of every rock met would still fill the inventory.
+ * Building blocks are counted together, the least useful kinds go first. Planks are kept for crafting.
+ * @param {Array<object>} items Stacks not selected yet
+ * @returns {Array<object>} Ordered list of stacks safe to toss
+ */
+function selectSpareTerrain(items) {
+  const hasFlint = items.some(item => item.name === 'flint' || item.name === 'flint_and_steel');
+  const loose = items.filter(item => item.name === 'sand' || (item.name === 'gravel' && hasFlint));
+  const rank = name => config.BUILDING_BLOCKS.indexOf(name);
+  const blocks = items
+    .filter(item => rank(item.name) !== -1 && !item.name.endsWith('_planks'))
+    .sort((a, b) => rank(b.name) - rank(a.name));
+
+  let total = blocks.reduce((sum, item) => sum + item.count, 0);
+  const spare = blocks.filter(item => {
+    if (total - item.count < config.INVENTORY.keepBuildingBlocks) return false;
+    total -= item.count;
+    return true;
+  });
+  return [...loose, ...spare];
 }
 
 /**
@@ -266,9 +327,10 @@ async function tossStacksUntilSpace(bot, stacks, index, requiredFreeSlots) {
  * Free inventory slots by tossing disposable clutter and surplus bulk blocks when inventory is full
  * @param {object} bot Mineflayer bot instance
  * @param {number} [requiredFreeSlots=1] Minimum number of free inventory slots required
+ * @param {object|null} [state=null] Global bot state, to keep what the current stage needs
  * @returns {Promise<boolean>} True if the required number of free slots is available
  */
-async function freeInventorySlotIfFull(bot, requiredFreeSlots = 1) {
+async function freeInventorySlotIfFull(bot, requiredFreeSlots = 1, state = null) {
   if (typeof bot.inventory?.emptySlotCount !== 'function' || typeof bot.toss !== 'function') {
     return false;
   }
@@ -277,7 +339,18 @@ async function freeInventorySlotIfFull(bot, requiredFreeSlots = 1) {
     return true;
   }
 
-  const stacksToToss = selectStacksToToss(bot.inventory.items() || []);
+  const needed = getStageItems(bot, state);
+  const isFood = name => Boolean(bot.registry?.foodsByName?.[name]) && !DISPOSABLE_EXACT.has(name);
+  // Without the stage nobody knows what an unusual item is for: it may be an ingredient about to be used
+  const isUnknown = name => !state && !isDisposableItem({ name });
+  const stacksToToss = selectStacksToToss(bot.inventory.items() || [], item => (
+    isProtectedItem(item, needed) || isUnknown(item.name) || isFood(item.name) || (isToolOrWeapon(item.name) && !isOutclassedGear(bot, item.name))
+  ));
+  if (stacksToToss.length > 0 && typeof bot.look === 'function' && Number.isFinite(bot.entity?.yaw)) {
+    // Thrown behind, the items are not picked up again by walking on
+    await bot.look(bot.entity.yaw + Math.PI, 0, true).catch(() => {});
+    await bot.waitForTicks?.(2);
+  }
   await tossStacksUntilSpace(bot, stacksToToss, 0, requiredFreeSlots);
   return bot.inventory.emptySlotCount() >= requiredFreeSlots;
 }

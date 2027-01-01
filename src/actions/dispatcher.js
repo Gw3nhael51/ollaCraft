@@ -6,7 +6,7 @@ const { skillWiki } = require('../minecraft/wiki');
 const { skillSmelt } = require('./behaviors/items/smelt');
 const { skillEat } = require('./behaviors/items/eat');
 const { skillHunt, skillFight } = require('./behaviors/combat/combat');
-const { skillChest } = require('./behaviors/items/storage');
+const { skillChest, freeInventorySlotIfFull } = require('./behaviors/items/storage');
 const { skillEquip } = require('./behaviors/items/equip');
 const { skillPickup } = require('./behaviors/items/pickup');
 const { skillPortal } = require('./behaviors/world/portal');
@@ -16,6 +16,7 @@ const { skillEndPortal } = require('./behaviors/world/endportal');
 const { skillDragon } = require('./behaviors/combat/dragon');
 const { skillGoto } = require('./behaviors/movement/waypoint');
 const { collectDeployedTableIfAny } = require('./behaviors/items/table');
+const config = require('../infrastructure/config');
 const { countItem } = require('../perception/inventory');
 const { createDefaultRegistry } = require('../procedures/registry');
 const { validateProcedure } = require('../procedures/validator');
@@ -230,6 +231,10 @@ async function dispatchSkill(bot, state, action, target, qty, options = {}) {
   // Any action that walks away from the deployed crafting table first breaks it and takes it along
   if (state?.deployedTable && !TABLE_SIDE_ACTIONS.has(action)) {
     await collectDeployedTableIfAny(bot, state);
+  }
+  // Without a free slot, diamonds or blaze rods stay on the ground. Crafting makes its own room
+  if (!TABLE_SIDE_ACTIONS.has(action)) {
+    await freeInventorySlotIfFull(bot, config.INVENTORY.freeSlots, state);
   }
 
   if (action === 'unstuck') return skillUnstuck(bot, target);

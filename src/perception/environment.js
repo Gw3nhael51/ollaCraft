@@ -442,7 +442,40 @@ function scanExposedOres(bot, radius = 16) {
   return scanEnvironment(bot, radius, radius).exposedOres;
 }
 
+/**
+ * Locate an accessible furnace block nearby or from base memory
+ * @param {object} bot Mineflayer bot instance
+ * @param {object} state Global bot state
+ * @returns {object|null} Located furnace block or null
+ */
+function findTargetFurnace(bot, state) {
+  const furnaceId = bot.registry?.blocksByName?.furnace?.id;
+  const nearby = furnaceId
+    ? bot.findBlock({
+        matching: (block) => block?.type === furnaceId && (!block.position || !isBadBlock(block.position)),
+        maxDistance: 32
+      })
+    : null;
+  if (nearby || !state?.base?.furnace) return nearby;
+
+  const rememberedFurnace = bot.blockAt(state.base.furnace);
+  if (!rememberedFurnace) return null;
+
+  if (rememberedFurnace.name !== 'furnace') {
+    state.base.furnace = null;
+    return null;
+  }
+
+  if (isBadBlock(rememberedFurnace.position || state.base.furnace)) {
+    return null;
+  }
+
+  const dist = bot.entity.position.distanceTo(rememberedFurnace.position);
+  return dist <= 32 ? rememberedFurnace : null;
+}
+
 module.exports = {
+  findTargetFurnace,
   scanEnvironment,
   CLEAR_TERRAIN,
   isLiquidTerrain,

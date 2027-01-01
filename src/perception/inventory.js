@@ -116,9 +116,49 @@ function isLavaBucketUsable(bot, state, now = Date.now()) {
  * @returns {boolean} True if fuel is available
  */
 function hasFuel(bot) {
-  return getCarriedItems(bot).some(item => (
-    item.name === 'coal' || item.name === 'charcoal' || item.name.includes('log') || item.name.includes('planks')
-  ));
+  return countFuelCapacity(bot) >= 1;
+}
+
+/**
+ * Return how many items one unit of a fuel smelts
+ * @param {string} name Item name
+ * @returns {number} Smelted items, 0 when it is not used as fuel
+ */
+function getFuelCapacity(name) {
+  // Nether wood does not burn
+  if (/(crimson|warped)_/.test(name)) return 0;
+  return config.FUELS.get(getFuelKind(name)) || 0;
+}
+
+/**
+ * Group the wood species under the name used by the fuel table
+ * @param {string} name Item name
+ * @returns {string} Fuel name
+ */
+function getFuelKind(name) {
+  if (isWoodLog(name)) return 'log';
+  return isPlanks(name) ? 'planks' : name;
+}
+
+/**
+ * Count how many items the carried fuel can smelt
+ * @param {object} bot Mineflayer bot instance
+ * @returns {number} Smelted items
+ */
+function countFuelCapacity(bot) {
+  return getCarriedItems(bot).reduce((sum, item) => sum + getFuelCapacity(item.name) * item.count, 0);
+}
+
+/**
+ * Pick the fuel stack to burn first: coal before wood, sticks last
+ * @param {object} bot Mineflayer bot instance
+ * @returns {object|null} Inventory item or null
+ */
+function findFuelItem(bot) {
+  const order = [...config.FUELS.keys()];
+  return getCarriedItems(bot)
+    .filter(item => getFuelCapacity(item.name) * item.count >= 1)
+    .sort((a, b) => order.indexOf(getFuelKind(a.name)) - order.indexOf(getFuelKind(b.name)))[0] || null;
 }
 
 /**
@@ -485,6 +525,23 @@ function planQuest(bot, state, questName) {
     return resolveGoalPlan(bot, questName, getQuestRequirement(bot, sandbox, questName), sandbox).steps;
   } catch {
     return null;
+  }
+}
+
+/**
+ * List what the current stage asks for: the item itself and its direct ingredients
+ * @param {object} bot Mineflayer bot instance
+ * @param {object|null} state Global bot state
+ * @returns {Set<string>} Item names
+ */
+function getStageItems(bot, state) {
+  const objective = state?.currentObjective;
+  if (!objective) return new Set();
+  const { getItemKnowledge } = require('../minecraft/knowledge');
+  try {
+    return new Set([objective, ...getItemKnowledge(bot, objective).prerequisites.map(p => p.name)]);
+  } catch {
+    return new Set([objective]);
   }
 }
 
@@ -917,6 +974,10 @@ module.exports = {
   getAvailableCrafts,
   getCarriedItems,
   hasFuel,
+  getStageItems,
+  getFuelCapacity,
+  countFuelCapacity,
+  findFuelItem,
   isLavaBucketUsable,
   countBestPlankStack,
   countBestStoneStack,

@@ -341,7 +341,7 @@ function hasPlacedStation(bot, state, stationName) {
   if (stationName === 'furnace') {
     // Same test as the smelt skill: a furnace that is too far or marked unreachable does not count,
     // otherwise the plan keeps asking to smelt in a furnace the skill refuses to use
-    const { findTargetFurnace } = require('../actions/behaviors/items/smelt');
+    const { findTargetFurnace } = require('../perception/environment');
     return Boolean(findTargetFurnace(bot, state));
   }
   const blockId = bot.registry?.blocksByName?.[stationName]?.id;
