@@ -1,7 +1,9 @@
 const invUtils = require('../perception/inventory');
-const { CLEAR_TERRAIN, readTerrain } = require('../perception/environment');
+const { CLEAR_TERRAIN, isLiquidTerrain, readTerrain } = require('../perception/environment');
 const { getDimension, listWaypoints, horizontalDistanceTo } = require('../core/progress');
 const { takeRelocationRequest } = require('../core/stages');
+const { reportReconnectOutcome } = require('../core/reconnect');
+const { recordCycle, getImmobileMs, chooseNextMethod } = require('./progressMonitor');
 
 // A failed (action, target) pair stays in memory this long at most
 const FAILURE_TTL_MS = 3 * 60 * 1000;
@@ -162,7 +164,9 @@ function recordOutcome(bot, state, decision, result, now = Date.now()) {
   }
   recovery.lastSignature = signature;
 
-  invUtils.stagePolicy.recordStageOutcome(bot, state, result, now);
+  const advanced = invUtils.stagePolicy.recordStageOutcome(bot, state, result, now);
+  recordCycle(bot, recovery, decision, result, advanced, now);
+  reportReconnectOutcome(bot, state, getImmobileMs(state) !== null);
   const progress = measureObjectiveProgress(bot, state);
   if (recovery.objectiveName !== state.currentObjective || progress > recovery.objectiveProgress) {
     recovery.cyclesOnObjective = 0;
@@ -319,6 +323,10 @@ function detectStuck(bot, state) {
 
   const blockedStage = takeRelocationRequest(state);
   if (blockedStage) return { stuck: true, reason: blockedStage };
+  const immobileMs = getImmobileMs(state);
+  if (immobileMs !== null) {
+    return { stuck: true, reason: `immobile et sans progrès depuis ${Math.round(immobileMs / 60000)} min` };
+  }
   if (recovery.consecutiveFailures >= CONSECUTIVE_FAILURE_LIMIT) {
     return { stuck: true, reason: `${recovery.consecutiveFailures} échecs consécutifs` };
   }
@@ -352,7 +360,7 @@ function pickRelocationWaypoint(bot, state) {
 }
 
 /**
- * Choose an action different from what the bot has been repeating, escalating with each recovery
+ * Turn the way out chosen by the progress monitor into forced decisions
  * @param {object} bot Mineflayer bot instance
  * @param {object} state Global bot state
  * @param {string} reason Why a recovery is needed
@@ -362,20 +370,18 @@ function buildRecoveryPlan(bot, state, reason) {
   const recovery = getRecoveryState(state);
   const recentKeys = new Set((state.actionHistory || []).slice(-3).map(item => actionKey(item.action, item.target)));
   const terrain = readTerrain(bot);
-  const candidates = [];
-
-  if (terrain !== CLEAR_TERRAIN || bot?.entity?.isInWater) {
-    candidates.push({ action: 'unstuck', target: 'none' });
-  }
-  if (recovery.level >= 2) {
-    const waypoint = pickRelocationWaypoint(bot, state);
-    if (waypoint) candidates.push({ action: 'goto', target: waypoint });
-  }
-  candidates.push({ action: 'explore', target: 'relocate' }, { action: 'unstuck', target: 'none' });
-
-  const chosen = candidates.find(c => !recentKeys.has(actionKey(c.action, c.target))) || { action: 'explore', target: 'relocate' };
+  // Water and lava have their own escape inside the unstuck skill: nothing else is worth trying first
+  const inLiquid = Boolean(bot?.entity?.isInWater || bot?.entity?.isInLava) || isLiquidTerrain(terrain);
+  const chosen = inLiquid && !recentKeys.has(actionKey('unstuck', 'none'))
+    ? { action: 'unstuck', target: 'none' }
+    : chooseNextMethod(bot, state, {
+      trapped: !inLiquid && terrain !== CLEAR_TERRAIN,
+      waypoint: recovery.level >= 2 || getImmobileMs(state) !== null ? pickRelocationWaypoint(bot, state) : null,
+      detourJustFailed: recentKeys.has(actionKey('explore', 'relocate')),
+      reason
+    });
   const thought = `Déblocage (niveau ${recovery.level}) : ${reason}. Je change d'action : ${chosen.action} ${chosen.target}.`;
-  const plan = [{ ...chosen, qty: 1, thought, source: 'recovery' }];
+  const plan = [{ action: chosen.action, target: chosen.target, qty: 1, thought, source: 'recovery' }];
 
   // From the second escalation on, walk further away so the same dead end is not found again
   if (recovery.level >= 1 && chosen.action !== 'goto') {

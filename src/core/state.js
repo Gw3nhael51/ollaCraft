@@ -44,6 +44,8 @@ module.exports = {
   },
   // Postponed and blocked stages with the budget of the current one (managed by core/stages.js)
   stages: null,
+  // Last reconnection made because nothing else freed the bot
+  reconnect: null,
   // Path of the JSON file persisting waypoints and milestones (null disables persistence, e.g. in tests)
   progressFile: null,
   netherPortalAttempts: 0,

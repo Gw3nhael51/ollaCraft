@@ -192,10 +192,11 @@ async function skillUnstuck(bot, method = 'none') {
   }
 
   // Shut in, even at the surface: stacking blocks under the feet leads out whatever the walls are made of
-  if (method !== 'dig' && isPocketed(bot)) {
-    console.log("[UNSTUCK] Shut in: stacking blocks to climb out...");
-    await tryPillarUp(bot, Math.min(20000, deadlineMs - Date.now()), startY);
-    if (!isPocketed(bot)) {
+  // Asked for explicitly, it is also worth trying on ground that looks open but that the bot fails to leave
+  if (method === 'pillar' || (method !== 'dig' && isPocketed(bot))) {
+    console.log("[UNSTUCK] Stacking blocks to climb out...");
+    const climbed = await tryPillarUp(bot, Math.min(20000, deadlineMs - Date.now()), method === 'pillar' ? startY + 2 : startY);
+    if (climbed && !isPocketed(bot)) {
       return { success: true, message: `Pillared up out of the hole (now at Y:${Math.round(bot.entity.position.y)}).` };
     }
   }

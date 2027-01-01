@@ -100,6 +100,10 @@ module.exports = {
     // Tries granted without any new resource: because of a new area, or for the gear wanted before the Nether
     maxGearTries: 3
   },
+  // Without moving `radius` blocks nor progressing for `windowMs`, the bot is stuck. Work at a fixed site gets
+  // `siteFactor` times longer, and a silence longer than `pauseMs` is a pause, not a blockage. Reconnecting, the last
+  // way out, happens at most once every `reconnectEveryMs`
+  STUCK: { windowMs: 3 * 60 * 1000, radius: 8, siteFactor: 3, pauseMs: 5 * 60 * 1000, reconnectEveryMs: 30 * 60 * 1000 },
   // A procedure failing this often is left out for a while, then gets a single new try
   PROCEDURE_FAILURES: { limit: 2, exclusionMs: 30 * 60 * 1000 },
   // How long a lava_bucket that could not be emptied stops counting as a usable bucket

@@ -219,6 +219,20 @@ function scanEnvironment(bot, radius, oreRadius = 16) {
 
 // Terrain description of a bot that nothing holds back
 const CLEAR_TERRAIN = 'Terrain libre.';
+const LIQUID_TERRAIN = {
+  submerged: "Sous l'eau ! Risque de noyade imminent. Action recommandée : unstuck.",
+  lava: "Dans la lave ! Danger de mort. Action recommandée : unstuck.",
+  water: "Dans l'eau (tête hors de l'eau) : rejoins la terre ferme avant d'agir. Action recommandée : unstuck."
+};
+
+/**
+ * Tell whether a terrain description is the one of a bot in water or lava
+ * @param {string} terrain Description returned by checkTerrainSituation
+ * @returns {boolean} True when the bot is in a liquid
+ */
+function isLiquidTerrain(terrain) {
+  return Object.values(LIQUID_TERRAIN).includes(terrain);
+}
 
 /**
  * Analyze immediate obstacles around the bot to detect whether it is trapped in a hole
@@ -231,15 +245,15 @@ function checkTerrainSituation(bot) {
   // Check water immersion first
   const eyeBlock = bot.blockAt(pos.offset(0, 1, 0));
   if (eyeBlock && (eyeBlock.name === 'water' || eyeBlock.name === 'flowing_water')) {
-    return "Sous l'eau ! Risque de noyade imminent. Action recommandée : unstuck.";
+    return LIQUID_TERRAIN.submerged;
   }
 
   // Floating or wading: digging is five times slower and most skills misbehave, so get out first
   if (bot.entity.isInLava) {
-    return "Dans la lave ! Danger de mort. Action recommandée : unstuck.";
+    return LIQUID_TERRAIN.lava;
   }
   if (bot.entity.isInWater) {
-    return "Dans l'eau (tête hors de l'eau) : rejoins la terre ferme avant d'agir. Action recommandée : unstuck.";
+    return LIQUID_TERRAIN.water;
   }
 
   // Verify whether overhead clearance is obstructed
@@ -431,6 +445,7 @@ function scanExposedOres(bot, radius = 16) {
 module.exports = {
   scanEnvironment,
   CLEAR_TERRAIN,
+  isLiquidTerrain,
   checkTerrainSituation,
   readTerrain,
   scanNearbyEntities,
