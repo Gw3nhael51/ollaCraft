@@ -19,6 +19,14 @@ const FORTRESS_BLOCKS = ['spawner', 'nether_bricks', 'nether_brick_fence'];
 const UNSAFE_FOODS = new Set(['rotten_flesh', 'spider_eye', 'poisonous_potato', 'pufferfish', 'chorus_fruit']);
 // Underground, a log higher than this above the feet is on the surface behind rock: climbing out beats pathing to it
 const UNDERGROUND_WOOD_MAX_RISE = 6;
+const SELF_DEFENSE_RADIUS = 6;
+const SELF_DEFENSE_MAX_VERTICAL_DELTA = 4;
+const IMMINENT_THREAT_MOBS = new Set([
+  'creeper', 'zombie', 'skeleton', 'stray', 'spider', 'drowned', 'husk',
+  'wither_skeleton', 'blaze', 'pillager', 'vindicator', 'witch'
+]);
+const EARLY_PICKAXE_OBJECTIVES = new Set(['wooden_pickaxe', 'cobblestone', 'stone_pickaxe']);
+const EMERGENCY_PICKAXE_CANDIDATES = ['iron_pickaxe', 'stone_pickaxe', 'wooden_pickaxe'];
 
 /**
  * Build a decision object in the format executed by the ReAct loop
@@ -146,7 +154,43 @@ function hasFuel(bot) {
 }
 
 /**
- * Reflexes that never need a model: get out of water or holes, eat before starving
+ * Find an imminent close-range hostile mob threatening the bot on a nearby level
+ * @param {object} bot Mineflayer bot instance
+ * @param {number} [maxDistance=SELF_DEFENSE_RADIUS] Maximum horizontal/3D distance in blocks
+ * @returns {{ entity: object, name: string, distance: number }|null} Closest threat or null
+ */
+function findImminentHostileThreat(bot, maxDistance = SELF_DEFENSE_RADIUS) {
+  const origin = bot?.entity?.position;
+  if (!origin || !bot.entities || typeof origin.distanceTo !== 'function') return null;
+
+  let closest = null;
+  let bestDistance = maxDistance;
+  for (const entity of Object.values(bot.entities)) {
+    if (!entity || entity === bot.entity || entity.isValid === false || !entity.position) continue;
+    if (!IMMINENT_THREAT_MOBS.has(entity.name)) continue;
+    if (Math.abs(entity.position.y - origin.y) > SELF_DEFENSE_MAX_VERTICAL_DELTA) continue;
+    const distance = origin.distanceTo(entity.position);
+    if (distance <= bestDistance) {
+      bestDistance = distance;
+      closest = { entity, name: entity.name, distance };
+    }
+  }
+  return closest;
+}
+
+/**
+ * Tell whether the bot carries melee or shield gear suitable for close-range self-defense
+ * @param {object} bot Mineflayer bot instance
+ * @returns {boolean} True when a sword, axe, or shield is carried
+ */
+function hasDefenseGear(bot) {
+  return invUtils.getCarriedItems(bot).some(item => (
+    item.name.endsWith('_sword') || item.name.endsWith('_axe') || item.name === 'shield'
+  ));
+}
+
+/**
+ * Reflexes that never need a model: get out of water or holes, eat before starving, defend against imminent mobs
  * @param {object} bot Mineflayer bot instance
  * @param {object} state Global bot state
  * @returns {object|null} Reflex decision or null
@@ -164,6 +208,12 @@ function getSurvivalReflex(bot, state) {
   }
   if ((bot.food ?? 20) <= 8 && hasEdibleFood(bot) && !isActionBlocked(state, 'eat', 'none', now, bot)) {
     return makeDecision('eat', 'none', 1, `Réflexe de survie : faim à ${Math.round(bot.food)}/20, je mange.`);
+  }
+  if (dimension !== 'the_end' && state.currentObjective !== 'ender_dragon' && hasDefenseGear(bot)) {
+    const threat = findImminentHostileThreat(bot, SELF_DEFENSE_RADIUS);
+    if (threat && !isActionBlocked(state, 'fight', threat.name, now, bot)) {
+      return makeDecision('fight', threat.name, 1, `Réflexe de survie : ${threat.name} hostile à ${Math.round(threat.distance)} blocs, je me défends.`);
+    }
   }
   return null;
 }
@@ -412,6 +462,41 @@ function resolveRefusedStep(bot, state, decision) {
 }
 
 /**
+ * Craft or place an emergency pickaxe on the spot when trapped underground without one
+ * @param {object} bot Mineflayer bot instance
+ * @param {object} state Global bot state
+ * @returns {object|null} Craft/place decision or null when unavailable or unneeded
+ */
+function getEmergencyPickaxeDecision(bot, state) {
+  if (getDimension(bot) !== 'overworld') return null;
+  if (EARLY_PICKAXE_OBJECTIVES.has(state?.currentObjective)) return null;
+  if (invUtils.hasToolType(bot, '_pickaxe')) return null;
+
+  const y = bot?.entity?.position?.y;
+  if (typeof y !== 'number') return null;
+  if (y >= 62 && !isBelowSurface(bot)) return null;
+
+  const now = Date.now();
+  for (const pickaxe of EMERGENCY_PICKAXE_CANDIDATES) {
+    const plan = resolveGoalPlan(bot, pickaxe, 1, state);
+    const next = plan?.nextAction;
+    if (!next || (next.action !== 'craft' && next.action !== 'place')) continue;
+
+    const adapted = adaptPlanStep(bot, next);
+    if (!adapted || adapted === DEFER) continue;
+    if (isActionBlocked(state, adapted.action, adapted.target, now, bot)) continue;
+
+    return makeDecision(
+      adapted.action,
+      adapted.target,
+      adapted.qty,
+      `Piégé sous terre sans pioche : ${adapted.thought}`
+    );
+  }
+  return null;
+}
+
+/**
  * Return a decision that must run before anything else: survival reflexes and stage logistics
  * @param {object} bot Mineflayer bot instance
  * @param {object} state Global bot state
@@ -463,6 +548,10 @@ function getPriorityDecision(bot, state) {
         };
       }
     }
+
+    // Craft an emergency pickaxe if stuck underground without one so exploration can dig out
+    const emergencyPickaxe = getEmergencyPickaxeDecision(bot, state);
+    if (emergencyPickaxe) return { decision: emergencyPickaxe, deferred: false };
 
     // Just out of a flooded cave or mine: do not go back in, look for another area
     if (getDimension(bot) === 'overworld' && isInFloodedZone(bot.entity?.position) &&
@@ -535,5 +624,7 @@ module.exports = {
   getPlanDecision,
   adaptPlanStep,
   findNearestEntity,
-  isBlockNearby
+  isBlockNearby,
+  findImminentHostileThreat,
+  getEmergencyPickaxeDecision
 };

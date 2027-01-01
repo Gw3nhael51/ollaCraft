@@ -13,7 +13,8 @@ const { skillWiki } = require('../src/skills/wiki');
 const { dispatchSkill } = require('../src/skills/dispatcher');
 const { computeCraftOperations } = require('../src/skills/craft');
 const { computeSmeltPlan } = require('../src/skills/smelt');
-const { skillHunt, skillFight, isPositionSafeForLoot } = require('../src/skills/combat');
+const { getSurvivalReflex, getPriorityDecision } = require('../src/agent/planner');
+const { skillHunt, skillFight, isPositionSafeForLoot, strikeTargetStep, hasOffhandShield, findIncomingProjectile } = require('../src/skills/combat');
 const { buildObsidianFrame, findCastOriginNearLava, castPortalWithMold, markLavaClusterBad, findBestLavaPool, findPortalFrameCandidate, orientOffset, countScaffoldBlocks, pourBucketAtFace, emptyLavaBucketSafely, executeFallbackPortalTeleport, PORTAL_BUILD_STEPS } = require('../src/skills/portal');
 const { scanEnvironment, clearBadBlocks } = require('../src/utils/environment');
 const { skillPlace } = require('../src/skills/place');
@@ -2235,4 +2236,215 @@ test('skillFight disables pathfinder digging, pillaring, and scaffolding during 
     allow1by1towers: true,
     scafoldingBlocks: [1, 4]
   });
+});
+
+test('skillFight raises off-hand shield between strikes against a 2-hit blaze and lowers it at the end', async () => {
+  const { Vec3 } = require('vec3');
+  const bot = createMockBot([{ name: 'iron_sword', count: 1 }], 'the_nether');
+  bot.inventory.slots[45] = { name: 'shield', count: 1, type: mcData.itemsByName.shield.id };
+  bot.entity.position = new Vec3(0, 64, 0);
+
+  const actions = [];
+  bot.equip = async () => {};
+  bot.lookAt = async () => {};
+  bot.waitForTicks = async () => {};
+  bot.setControlState = () => {};
+  bot.clearControlStates = () => {};
+  bot.blockAt = () => ({ name: 'air', boundingBox: 'empty' });
+  bot.activateItem = (offHand) => { actions.push(`activate:${offHand}`); };
+  bot.deactivateItem = () => { actions.push('deactivate'); };
+
+  const target = {
+    id: 77,
+    name: 'blaze',
+    isValid: true,
+    health: 20,
+    height: 1.8,
+    position: new Vec3(2, 64, 0)
+  };
+  bot.entities = { 77: target };
+
+  let hits = 0;
+  bot.attack = (entity) => {
+    hits += 1;
+    actions.push(`attack:${hits}`);
+    if (hits === 1) {
+      entity.health = 10;
+    } else {
+      entity.health = 0;
+      entity.isValid = false;
+    }
+  };
+
+  const res = await skillFight(bot, 'blaze');
+  assert.equal(res.success, true);
+  assert.deepEqual(actions, ['attack:1', 'activate:true', 'deactivate', 'attack:2']);
+});
+
+test('strikeTargetStep blocks incoming projectiles and ranged approach, but never raises shield against passive cows', async () => {
+  const { Vec3 } = require('vec3');
+  const bot = createMockBot([{ name: 'iron_sword', count: 1 }], 'the_nether');
+  bot.inventory.slots[45] = { name: 'shield', count: 1, type: mcData.itemsByName.shield.id };
+  bot.entity.position = new Vec3(0, 64, 0);
+
+  let activateCalls = 0;
+  let deactivateCalls = 0;
+  let lookedAt = null;
+  bot.lookAt = async (pos) => { lookedAt = pos; };
+  bot.waitForTicks = async () => {};
+  bot.attack = () => {};
+  bot.activateItem = (offHand) => {
+    if (offHand === true) activateCalls += 1;
+  };
+  bot.deactivateItem = () => { deactivateCalls += 1; };
+
+  assert.equal(hasOffhandShield(bot), true);
+
+  const fireball = {
+    id: 90,
+    name: 'small_fireball',
+    isValid: true,
+    position: new Vec3(6, 65, 0)
+  };
+  const blaze = {
+    id: 91,
+    name: 'blaze',
+    isValid: true,
+    health: 20,
+    height: 1.8,
+    position: new Vec3(10, 64, 0)
+  };
+  bot.entities = { 90: fireball, 91: blaze };
+
+  assert.equal(findIncomingProjectile(bot, 12)?.id, 90);
+
+  const blazeShield = { active: false, approachSteps: 0 };
+  await strikeTargetStep(bot, blaze, blazeShield);
+  assert.equal(blazeShield.active, true);
+  assert.equal(activateCalls, 1);
+  assert.equal(lookedAt.x, 6);
+
+  // Next step with no projectile and odd approachStep lowers shield to close distance faster
+  delete bot.entities[90];
+  await strikeTargetStep(bot, blaze, blazeShield);
+  assert.equal(blazeShield.active, false);
+  assert.equal(deactivateCalls, 1);
+
+  // Passive cow never triggers shield activation even at melee range while alive
+  const cow = {
+    id: 92,
+    name: 'cow',
+    isValid: true,
+    health: 10,
+    height: 1.4,
+    position: new Vec3(2, 64, 0)
+  };
+  const cowShield = { active: false, approachSteps: 0 };
+  await strikeTargetStep(bot, cow, cowShield);
+  assert.equal(cowShield.active, false);
+  assert.equal(activateCalls, 1);
+});
+
+test('skillFight locates and engages an Enderman up to 32 blocks (matching planner detection)', async () => {
+  const { Vec3 } = require('vec3');
+  const bot = createMockBot([{ name: 'iron_sword', count: 1 }], 'overworld');
+  bot.entity.position = new Vec3(0, 64, 0);
+  bot.equip = async () => {};
+  bot.lookAt = async () => {};
+  bot.waitForTicks = async () => {};
+  bot.setControlState = () => {};
+  bot.clearControlStates = () => {};
+  bot.blockAt = () => ({ name: 'air', boundingBox: 'empty' });
+
+  const target = {
+    id: 101,
+    name: 'enderman',
+    isValid: true,
+    health: 40,
+    height: 2.9,
+    position: new Vec3(30, 64, 0)
+  };
+  bot.entities = { 101: target };
+  bot.pathfinder.setGoal = (goal) => {
+    if (goal) {
+      bot.entity.position = new Vec3(29, 64, 0);
+    }
+  };
+  bot.attack = (entity) => {
+    entity.health = 0;
+    entity.isValid = false;
+  };
+
+  const res = await skillFight(bot, 'enderman');
+  assert.equal(res.success, true);
+});
+
+test('getSurvivalReflex triggers close-range self-defense on imminent hostiles while ignoring neutral endermen and distant vertical mobs', () => {
+  const { Vec3 } = require('vec3');
+  const localState = { currentObjective: 'ender_pearl', recovery: null };
+
+  const bot = createMockBot([{ name: 'iron_sword', count: 1 }], 'overworld');
+  bot.entity.position = new Vec3(0, 64, 0);
+  bot.entity.isInWater = false;
+  bot.blockAt = (pos) => (Math.floor(pos.y) < 64 ? { name: 'grass_block', boundingBox: 'block' } : { name: 'air', boundingBox: 'empty' });
+
+  bot.entities = {
+    1: { id: 1, name: 'enderman', isValid: true, position: new Vec3(4, 64, 0) },
+    2: { id: 2, name: 'zombie', isValid: true, position: new Vec3(2, 72, 0) }
+  };
+  assert.equal(getSurvivalReflex(bot, localState), null);
+
+  bot.entities[3] = { id: 3, name: 'creeper', isValid: true, position: new Vec3(4, 64, 0) };
+  const defense = getSurvivalReflex(bot, localState);
+  assert.equal(defense.action, 'fight');
+  assert.equal(defense.target, 'creeper');
+});
+
+test('getPriorityDecision crafts an emergency pickaxe when stuck underground without one and does nothing on the open surface', () => {
+  const { Vec3 } = require('vec3');
+  const undergroundBot = createMockBot([
+    { name: 'oak_log', count: 1 },
+    { name: 'stick', count: 3 },
+    { name: 'crafting_table', count: 1 },
+    { name: 'iron_ingot', count: 2 }
+  ], 'overworld');
+  undergroundBot.entity.position = new Vec3(2, 59, 117);
+  undergroundBot.entity.isInWater = false;
+  undergroundBot.blockAt = (pos) => {
+    const y = Math.floor(pos.y);
+    if (y < 59 || y === 70) return { name: 'stone', boundingBox: 'block' };
+    return { name: 'air', boundingBox: 'empty' };
+  };
+
+  const localState = { currentObjective: 'ender_pearl', recovery: null };
+  const craftPlanks = getPriorityDecision(undergroundBot, localState);
+  assert.equal(craftPlanks.decision.action, 'craft');
+  assert.equal(craftPlanks.decision.target, 'planks');
+
+  const withPlanksBot = createMockBot([
+    { name: 'oak_planks', count: 4 },
+    { name: 'stick', count: 3 },
+    { name: 'crafting_table', count: 1 }
+  ], 'overworld');
+  withPlanksBot.entity.position = new Vec3(2, 59, 117);
+  withPlanksBot.entity.isInWater = false;
+  withPlanksBot.blockAt = undergroundBot.blockAt;
+
+  const craftPick = getPriorityDecision(withPlanksBot, localState);
+  assert.equal(craftPick.decision.action, 'craft');
+  assert.equal(craftPick.decision.target, 'wooden_pickaxe');
+
+  // Surface bot on open ground skips emergency pickaxe crafting and stays on ender_pearl exploration
+  const surfaceBot = createMockBot([
+    { name: 'oak_log', count: 1 },
+    { name: 'stick', count: 3 },
+    { name: 'crafting_table', count: 1 }
+  ], 'overworld');
+  surfaceBot.entity.position = new Vec3(2, 64, 117);
+  surfaceBot.entity.isInWater = false;
+  surfaceBot.blockAt = (pos) => (Math.floor(pos.y) < 64 ? { name: 'grass_block', boundingBox: 'block' } : { name: 'air', boundingBox: 'empty' });
+
+  const surfaceDecision = getPriorityDecision(surfaceBot, localState);
+  assert.equal(surfaceDecision.decision.action, 'explore');
+  assert.equal(surfaceDecision.decision.target, 'enderman');
 });

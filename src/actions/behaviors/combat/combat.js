@@ -5,12 +5,21 @@ const PASSIVE_MOBS = new Set([
   'cow', 'pig', 'sheep', 'chicken', 'rabbit', 'horse', 'donkey'
 ]);
 
+const COMBAT_SEARCH_RADIUS = 32;
 const HOSTILE_MOBS = new Set([
-  'zombie', 'skeleton', 'spider', 'creeper', 'enderman', 'witch', 'blaze', 'drowned', 'husk', 'stray'
+  'zombie', 'skeleton', 'spider', 'creeper', 'enderman', 'witch', 'blaze', 'drowned', 'husk', 'stray',
+  'wither_skeleton', 'pillager', 'vindicator'
 ]);
 
 const HAZARDOUS_LOOT_BLOCKS = new Set([
   'lava', 'flowing_lava', 'fire', 'soul_fire', 'magma_block'
+]);
+const OFFHAND_SLOT = 45;
+const RANGED_OR_EXPLOSIVE_MOBS = new Set([
+  'blaze', 'skeleton', 'stray', 'pillager', 'creeper', 'ghast', 'bogged', 'drowned'
+]);
+const INCOMING_PROJECTILES = new Set([
+  'arrow', 'spectral_arrow', 'small_fireball', 'fireball', 'wither_skull', 'trident'
 ]);
 
 // Same radius for the planner and the skill: an animal the planner sees must be one the skill hunts
@@ -314,7 +323,7 @@ async function collectDrops(bot, position) {
  * @param {number} maxDistance Maximum search radius
  * @returns {object|null} Closest matching entity or null
  */
-function findTargetEntity(bot, targetName, defaultSet, maxDistance = 25) {
+function findTargetEntity(bot, targetName, defaultSet, maxDistance = COMBAT_SEARCH_RADIUS) {
   let closest = null;
   let minDistance = maxDistance;
 
@@ -338,20 +347,117 @@ function findTargetEntity(bot, targetName, defaultSet, maxDistance = 25) {
 }
 
 /**
+ * Check whether the bot currently holds a shield in its off-hand slot
+ * @param {object} bot Mineflayer bot instance
+ * @returns {boolean} True when off-hand slot holds a shield
+ */
+function hasOffhandShield(bot) {
+  return bot?.inventory?.slots?.[OFFHAND_SLOT]?.name === 'shield';
+}
+
+/**
+ * Find the closest incoming projectile within maxDistance of the bot
+ * @param {object} bot Mineflayer bot instance
+ * @param {number} [maxDistance=12] Maximum detection radius in blocks
+ * @returns {object|null} Closest incoming projectile entity or null
+ */
+function findIncomingProjectile(bot, maxDistance = 12) {
+  if (!bot?.entity?.position || !bot.entities) return null;
+  let closest = null;
+  let bestDistance = maxDistance;
+  for (const id in bot.entities) {
+    const entity = bot.entities[id];
+    if (!entity || !entity.isValid || !entity.position) continue;
+    if (!INCOMING_PROJECTILES.has(entity.name)) continue;
+    const dist = distanceBetween(bot.entity.position, entity.position);
+    if (dist <= bestDistance) {
+      bestDistance = dist;
+      closest = entity;
+    }
+  }
+  return closest;
+}
+
+/**
+ * Raise the off-hand shield using Mineflayer item activation
+ * @param {object} bot Mineflayer bot instance
+ * @param {{ active: boolean }} shieldState Mutable shield state for the current combat
+ * @returns {boolean} True when shield was raised
+ */
+function raiseShield(bot, shieldState) {
+  if (!shieldState || shieldState.active || !hasOffhandShield(bot) || typeof bot.activateItem !== 'function') {
+    return false;
+  }
+  try {
+    bot.activateItem(true);
+    shieldState.active = true;
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Lower the off-hand shield if currently raised
+ * @param {object} bot Mineflayer bot instance
+ * @param {{ active: boolean }} shieldState Mutable shield state for the current combat
+ * @returns {boolean} True when shield was lowered
+ */
+function lowerShield(bot, shieldState) {
+  if (!shieldState?.active) return false;
+  try {
+    bot.deactivateItem?.();
+  } catch {
+    // Tolerate deactivation error on disconnect or interrupted state
+  } finally {
+    shieldState.active = false;
+  }
+  return true;
+}
+
+/**
  * Execute a single attack strike or pacing step against target entity
  * @param {object} bot Mineflayer bot instance
  * @param {object} targetEntity Target entity to strike
+ * @param {{ active: boolean, approachSteps?: number }|null} [shieldState=null] Optional shield state tracker
  * @returns {Promise<void>}
  */
-async function strikeTargetStep(bot, targetEntity) {
+async function strikeTargetStep(bot, targetEntity, shieldState = null) {
   const distance = bot.entity.position.distanceTo(targetEntity.position);
+  const targetHeight = targetEntity.height ? targetEntity.height * 0.8 : 1;
+  const canBlock = Boolean(shieldState && !PASSIVE_MOBS.has(targetEntity?.name) && hasOffhandShield(bot));
+
   if (distance <= 3.5) {
-    const targetHeight = targetEntity.height ? targetEntity.height * 0.8 : 1;
+    lowerShield(bot, shieldState);
     await bot.lookAt(targetEntity.position.offset(0, targetHeight, 0));
     bot.attack(targetEntity);
+    if (canBlock && targetEntity.isValid && targetEntity.health > 0) {
+      raiseShield(bot, shieldState);
+    }
     await bot.waitForTicks(12);
     return;
   }
+
+  if (canBlock) {
+    const incoming = findIncomingProjectile(bot, 12);
+    const closeCreeper = targetEntity.name === 'creeper' && distance <= 5;
+    const stepIndex = shieldState.approachSteps || 0;
+    const rangedApproachBlock = RANGED_OR_EXPLOSIVE_MOBS.has(targetEntity.name) && distance <= 12 && (stepIndex % 2 === 0);
+    shieldState.approachSteps = stepIndex + 1;
+
+    if (incoming || closeCreeper || rangedApproachBlock) {
+      const lookPos = incoming?.position || targetEntity.position.offset(0, targetHeight, 0);
+      try {
+        await bot.lookAt(lookPos);
+      } catch {
+        // Tolerate look error when tracking fast projectiles
+      }
+      raiseShield(bot, shieldState);
+    } else {
+      lowerShield(bot, shieldState);
+    }
+  }
+
   await bot.waitForTicks(4);
 }
 
@@ -362,17 +468,18 @@ async function strikeTargetStep(bot, targetEntity) {
  * @param {number} startTime Combat start timestamp
  * @param {number} maxDurationMs Maximum allocated duration in milliseconds
  * @param {object|null} [lastValidPos] Last recorded valid position of target entity
+ * @param {{ active: boolean, approachSteps?: number }|null} [shieldState=null] Optional shield state tracker
  * @returns {Promise<object|null>} Final valid position of target entity
  */
-async function combatLoop(bot, targetEntity, startTime, maxDurationMs, lastValidPos = null) {
+async function combatLoop(bot, targetEntity, startTime, maxDurationMs, lastValidPos = null, shieldState = null) {
   const currentPos = targetEntity?.position?.clone ? targetEntity.position.clone() : (targetEntity?.position || lastValidPos);
   if (!targetEntity.isValid || targetEntity.health <= 0 || Date.now() - startTime >= maxDurationMs) {
     return currentPos;
   }
 
-  await strikeTargetStep(bot, targetEntity);
+  await strikeTargetStep(bot, targetEntity, shieldState);
   const postStrikePos = targetEntity?.position?.clone ? targetEntity.position.clone() : (targetEntity?.position || currentPos);
-  return combatLoop(bot, targetEntity, startTime, maxDurationMs, postStrikePos);
+  return combatLoop(bot, targetEntity, startTime, maxDurationMs, postStrikePos, shieldState);
 }
 
 /**
@@ -411,6 +518,7 @@ async function executeCombat(bot, targetEntity) {
   const prevTower = movements ? movements.allow1by1towers : undefined;
   const hasScafolding = Boolean(movements && Array.isArray(movements.scafoldingBlocks));
   const prevScafolding = hasScafolding ? movements.scafoldingBlocks : undefined;
+  const shieldState = { active: false, approachSteps: 0 };
 
   try {
     if (movements) {
@@ -420,8 +528,9 @@ async function executeCombat(bot, targetEntity) {
     }
     bot.pathfinder.setGoal(new GoalFollow(targetEntity, 2), true);
 
-    const deathPos = await combatLoop(bot, targetEntity, startTime, maxDurationMs, startPos);
+    const deathPos = await combatLoop(bot, targetEntity, startTime, maxDurationMs, startPos, shieldState);
 
+    lowerShield(bot, shieldState);
     bot.pathfinder.setGoal(null);
     bot.clearControlStates();
 
@@ -440,6 +549,7 @@ async function executeCombat(bot, targetEntity) {
   } catch (err) {
     return { success: false, message: `Error during combat with '${entityName}' : ${err.message}` };
   } finally {
+    lowerShield(bot, shieldState);
     if (movements) {
       movements.canDig = prevCanDig;
       movements.allow1by1towers = prevTower;
@@ -510,5 +620,12 @@ module.exports = {
   isBabyAnimal,
   markUnreachableTarget,
   clearUnreachableTargets,
-  HUNT_SEARCH_RADIUS
+  hasOffhandShield,
+  findIncomingProjectile,
+  raiseShield,
+  lowerShield,
+  strikeTargetStep,
+  HUNT_SEARCH_RADIUS,
+  COMBAT_SEARCH_RADIUS,
+  HOSTILE_MOBS
 };
