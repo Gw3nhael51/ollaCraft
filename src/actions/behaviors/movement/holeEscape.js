@@ -231,55 +231,55 @@ function findPillarScaffoldItem(bot) {
 /**
  * Recursively dig one block overhead and jump-place a scaffold block beneath feet until deadline or open ground
  * @param {object} bot Mineflayer bot instance
- * @param {number} startY Initial floored Y altitude before pillaring
  * @param {number} deadlineMs Epoch deadline timestamp in milliseconds
  * @param {number} sameYRetries Consecutive retries at the same altitude (for falling blocks)
  * @param {number} targetY Altitude from which the climb stops as soon as the bot is not shut in
- * @returns {Promise<boolean>} True if net positive vertical gain was achieved
+ * @returns {Promise<string>} Why the climb stopped
  */
-async function pillarUpRecursive(bot, startY, deadlineMs, sameYRetries, targetY) {
+async function pillarUpRecursive(bot, deadlineMs, sameYRetries, targetY) {
   const isOut = bot.entity.position.y >= targetY && !isPocketed(bot);
-  if (Date.now() >= deadlineMs || isOut || bot.entity.isInWater || sameYRetries >= 3) {
-    return Math.floor(bot.entity.position.y) > startY;
-  }
+  if (isOut) return 'out of the hole';
+  if (Date.now() >= deadlineMs) return 'no time left';
+  if (bot.entity.isInWater) return 'in water';
+  if (sameYRetries >= 3) return 'ceiling keeps falling';
 
   const scaffoldItem = findPillarScaffoldItem(bot);
-  if (!scaffoldItem) return Math.floor(bot.entity.position.y) > startY;
+  if (!scaffoldItem) return 'no block to stack';
 
   const feetPos = getFeetCell(bot);
 
   const headAbove = bot.blockAt(feetPos.offset(0, 2, 0));
   const aboveHeadAbove = bot.blockAt(feetPos.offset(0, 3, 0));
   if ((headAbove && PILLAR_HAZARD_BLOCKS.has(headAbove.name)) || (aboveHeadAbove && PILLAR_HAZARD_BLOCKS.has(aboveHeadAbove.name))) {
-    return Math.floor(bot.entity.position.y) > startY;
+    return 'hazard or protected block overhead';
   }
 
   if (headAbove && !PASSABLE_BLOCKS.has(headAbove.name)) {
     // Opening this block would flood the shaft
-    if (isLiquidBehind(bot, feetPos.offset(0, 2, 0))) return Math.floor(bot.entity.position.y) > startY;
+    if (isLiquidBehind(bot, feetPos.offset(0, 2, 0))) return 'liquid behind the ceiling';
     const tool = getBestToolForBlock(bot, headAbove);
     const digMs = estimateDigMs(bot, headAbove);
     if (!Number.isFinite(digMs) || Date.now() + digMs > deadlineMs) {
-      return Math.floor(bot.entity.position.y) > startY;
+      return `ceiling too slow to dig (${headAbove.name})`;
     }
     if (tool && typeof bot.equip === 'function') {
       await bot.equip(tool, 'hand').catch(() => {});
     }
     try {
       await digWithTimeout(bot, headAbove, Math.min(Math.ceil(digMs) + 4000, deadlineMs - Date.now()));
-    } catch {
-      return Math.floor(bot.entity.position.y) > startY;
+    } catch (err) {
+      return `ceiling not dug (${err.message})`;
     }
     await bot.waitForTicks(2);
     const afterDig = bot.blockAt(feetPos.offset(0, 2, 0));
     if (afterDig && !PASSABLE_BLOCKS.has(afterDig.name)) {
-      return pillarUpRecursive(bot, startY, deadlineMs, sameYRetries + 1, targetY);
+      return pillarUpRecursive(bot, deadlineMs, sameYRetries + 1, targetY);
     }
   }
 
   const belowBlock = bot.blockAt(feetPos.offset(0, -1, 0));
   if (!belowBlock || PASSABLE_BLOCKS.has(belowBlock.name)) {
-    return Math.floor(bot.entity.position.y) > startY;
+    return 'nothing solid under the feet';
   }
 
   const dx = (feetPos.x + 0.5) - bot.entity.position.x;
@@ -305,8 +305,8 @@ async function pillarUpRecursive(bot, startY, deadlineMs, sameYRetries, targetY)
   await bot.waitForTicks(5);
 
   const newY = Math.floor(bot.entity.position.y);
-  if (newY <= feetPos.y) return newY > startY;
-  return pillarUpRecursive(bot, startY, deadlineMs, 0, targetY);
+  if (newY <= feetPos.y) return 'block not placed';
+  return pillarUpRecursive(bot, deadlineMs, 0, targetY);
 }
 
 /**
@@ -329,12 +329,18 @@ async function tryPillarUp(bot, timeoutMs = 24000, targetY = SURFACE_PILLAR_Y) {
     return false;
   }
   // A block stacked inside a portal frame would prevent it from being lit
-  if (isInsidePortalFrame(bot)) return false;
+  if (isInsidePortalFrame(bot)) {
+    console.log('[PILLAR] Stopped: inside a portal frame.');
+    return false;
+  }
   const startY = Math.floor(bot.entity.position.y);
   bot.pathfinder?.setGoal?.(null);
   bot.clearControlStates?.();
   try {
-    return await pillarUpRecursive(bot, startY, Date.now() + timeoutMs, 0, targetY);
+    const reason = await pillarUpRecursive(bot, Date.now() + timeoutMs, 0, targetY);
+    const gained = Math.floor(bot.entity.position.y) - startY;
+    console.log(`[PILLAR] Stopped after ${gained} block(s): ${reason}.`);
+    return gained > 0;
   } finally {
     bot.clearControlStates?.();
   }

@@ -69,9 +69,11 @@ test('room is made before an action, but not during an emergency', async () => {
   await dispatchSkill(bot, {}, 'unknown_action', 'none');
   assert.ok(bot.inventory.emptySlotCount() >= config.INVENTORY.freeSlots);
 
-  const drowning = createCarrier(SATURATED);
-  await dispatchSkill(drowning, {}, 'unstuck', 'none').catch(() => {});
-  assert.deepEqual(drowning.tossed, []);
+  for (const emergency of ['unstuck', 'fight', 'dragon']) {
+    const busy = createCarrier(SATURATED);
+    await dispatchSkill(busy, {}, emergency, 'none').catch(() => {});
+    assert.deepEqual(busy.tossed, [], emergency);
+  }
 });
 
 test('an ore is left in place when its drop cannot be carried', async () => {

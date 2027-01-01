@@ -281,3 +281,18 @@ test('digging stops at the deadline, even without a pickaxe', async () => {
   await findAndDigEscapeRoute(bareHanded, CARDINALS, Date.now() + 3000);
   assert.deepEqual(bareHanded.dug, []);
 });
+
+test('a climb that stops says why', async (t) => {
+  const reasonOf = async (bot, timeoutMs = 5000) => {
+    const lines = [];
+    const log = t.mock.method(console, 'log', line => lines.push(line));
+    await tryPillarUp(bot, timeoutMs);
+    log.mock.restore();
+    return lines.find(line => line.startsWith('[PILLAR]'));
+  };
+  assert.match(await reasonOf(createHoleBot({ items: [['stone_pickaxe', 1]] })), /no block to stack/);
+  assert.match(await reasonOf(createHoleBot({ blocks: { '0,67,0': 'lava' } })), /hazard/);
+  assert.match(await reasonOf(createHoleBot({ blocks: { '1,65,0': 'obsidian' } })), /portal frame/);
+  assert.match(await reasonOf(createHoleBot({ items: [['cobblestone', 8]], blocks: { '0,67,0': 'stone' } }), 1000), /too slow/);
+  assert.match(await reasonOf(createHoleBot()), /after [1-9] block\(s\): out of the hole/);
+});

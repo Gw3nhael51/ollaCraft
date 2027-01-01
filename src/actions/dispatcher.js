@@ -31,6 +31,8 @@ const defaultProcedureMemory = new ProcedureMemory();
 // Actions performed at the crafting table or without moving: they do not count as leaving it.
 // 'unstuck' is an emergency (drowning, buried): the table is collected by the following action instead.
 const TABLE_SIDE_ACTIONS = new Set(['craft', 'place', 'wiki', 'eat', 'equip', 'unstuck']);
+// Turning round to toss items in the middle of a fight, or while drowning, costs more than a full inventory
+const NO_SORTING_ACTIONS = new Set([...TABLE_SIDE_ACTIONS, 'fight', 'dragon']);
 
 /**
  * Execute an autonomous registered procedure safely through semantic validation and runner
@@ -233,7 +235,7 @@ async function dispatchSkill(bot, state, action, target, qty, options = {}) {
     await collectDeployedTableIfAny(bot, state);
   }
   // Without a free slot, diamonds or blaze rods stay on the ground. Crafting makes its own room
-  if (!TABLE_SIDE_ACTIONS.has(action)) {
+  if (!NO_SORTING_ACTIONS.has(action)) {
     await freeInventorySlotIfFull(bot, config.INVENTORY.freeSlots, state);
   }
 

@@ -364,7 +364,7 @@ test('Smelt skill calculates fuel requirements and waits for full batch output',
   assert.ok(fullSmeltRes.message.includes('inventory is full'));
 });
 
-test('Progression requires a spawn bed before nether_portal, then stays on nether_portal despite missing pickaxe', () => {
+test('Progression requires a spawn bed before nether_portal, then stays on nether_portal despite a missing iron pickaxe', () => {
   const botPortalReady = createMockBot([
     { name: 'flint_and_steel', count: 1 },
     { name: 'water_bucket', count: 1 },
@@ -372,7 +372,12 @@ test('Progression requires a spawn bed before nether_portal, then stays on nethe
   ]);
   state.waypoints = {};
 
-  // The portal kit makes a missing pickaxe irrelevant, never the spawn bed
+  // Without any pickaxe, a stone one comes first
+  invUtils.syncObjective(botPortalReady, state);
+  assert.equal(state.currentObjective, 'stone_pickaxe');
+  botPortalReady.inventory.slots[29] = { name: 'stone_pickaxe', count: 1, type: mcData.itemsByName.stone_pickaxe.id };
+
+  // The portal kit then makes the better pickaxes irrelevant, never the spawn bed
   invUtils.syncObjective(botPortalReady, state);
   assert.equal(state.currentObjective, 'bed');
 

@@ -294,3 +294,24 @@ test('crossing area after area does not bring an impossible armor back for ever'
   syncObjective(bot, state);
   assert.equal(state.currentObjective, 'iron_chestplate');
 });
+
+test('the bot never leaves for the Nether without any pickaxe, but one of any kind is enough', () => {
+  const kit = [...PORTAL_KIT, ['water_bucket', 1], ['flint_and_steel', 1], ['iron_sword', 1], ['shield', 1], ['iron_helmet', 1], ['iron_chestplate', 1], ['crafting_table', 1]];
+  const unarmed = createBot(kit);
+  const state = createState('nether_portal');
+  syncObjective(unarmed, state);
+  assert.equal(state.currentObjective, 'stone_pickaxe');
+  unarmed.give('stone_pickaxe', 1);
+  syncObjective(unarmed, state);
+  assert.equal(state.currentObjective, 'nether_portal');
+
+  // A pickaxe broken during the casting or in the Nether does not interrupt the work there
+  const casting = { ...createState('nether_portal'), portalCastOrigin: new Vec3(5, 64, 5) };
+  syncObjective(createBot(kit), casting);
+  assert.equal(casting.currentObjective, 'nether_portal');
+  const away = createBot(kit);
+  away.game.dimension = 'the_nether';
+  const nether = createState('blaze_rod');
+  syncObjective(away, nether);
+  assert.notEqual(nether.currentObjective, 'stone_pickaxe');
+});

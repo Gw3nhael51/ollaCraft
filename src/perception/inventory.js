@@ -645,9 +645,13 @@ function syncObjective(bot, state) {
 
   // Postponed stages are not done: they are only left out of the search for the next objective
   const postponed = stagePolicy.syncPostponedStages(bot, state, done);
-  // With the portal kit in hand, a pickaxe broken on the way must not send the bot back to mining: left aside, not done
+  // With the portal kit in hand, a pickaxe broken on the way must not send the bot back to mining: left aside, not done.
+  // Without any pickaxe a stone one is still made first, as nothing can be mined in the Nether; never during the casting
   const hasPortalKit = isQuestDirectlyMet(bot, 'flint_and_steel', state) && isQuestDirectlyMet(bot, 'water_bucket', state);
-  const skippedTools = hasPortalKit ? TOOL_TIERS.pickaxe.filter(name => !done.has(name)) : [];
+  const needsPickaxe = getDimension(bot) === 'overworld' && !state.portalCastOrigin && !hasToolType(bot, '_pickaxe');
+  const skippedTools = hasPortalKit
+    ? TOOL_TIERS.pickaxe.filter(name => !done.has(name) && !(needsPickaxe && name === 'stone_pickaxe'))
+    : [];
   const settled = new Set([...done, ...postponed, ...skippedTools]);
   const pendingIndex = config.QUEST_CHAIN.findIndex(name => !settled.has(name));
   let nextObjective = pendingIndex === -1 ? config.QUEST_CHAIN.at(-1) : config.QUEST_CHAIN[pendingIndex];
