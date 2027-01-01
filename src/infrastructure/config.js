@@ -100,6 +100,8 @@ module.exports = {
     // Tries granted without any new resource: because of a new area, or for the gear wanted before the Nether
     maxGearTries: 3
   },
+  // A procedure failing this often is left out for a while, then gets a single new try
+  PROCEDURE_FAILURES: { limit: 2, exclusionMs: 30 * 60 * 1000 },
   // How long a lava_bucket that could not be emptied stops counting as a usable bucket
   LAVA_BUCKET_STUCK_MS: 5 * 60 * 1000,
   // Stages worked on at a fixed place by their own long skill: no budget, leaving would ruin the work

@@ -1,5 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const { IDENTIFIER_MAX_LENGTH } = require('../src/procedures/schema');
 const mcData = require('minecraft-data')('1.20.4');
 const config = require('../src/config');
 const state = require('../src/state');
@@ -663,8 +664,8 @@ test('Ollama configuration supports custom host and structured outputs schemas c
   assert.equal(managerSchema.type, 'object');
   assert.deepEqual(managerSchema.required, ['thought', 'directive', 'suggestedAction', 'suggestedTarget']);
   assert.deepEqual(managerSchema.properties.suggestedAction.enum, Array.from(config.VALID_ACTIONS));
-  assert.equal(playerSchema.properties.target.maxLength, 32);
-  assert.equal(managerSchema.properties.suggestedTarget.maxLength, 32);
+  assert.equal(playerSchema.properties.target.maxLength, IDENTIFIER_MAX_LENGTH);
+  assert.equal(managerSchema.properties.suggestedTarget.maxLength, IDENTIFIER_MAX_LENGTH);
 });
 
 test('Target sanitization filters out hallucinated text', () => {

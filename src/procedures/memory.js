@@ -1,7 +1,7 @@
 const { createResult } = require('../actions/primitives/result');
-const { IDENTIFIER_REGEX } = require('./schema');
+const { IDENTIFIER_REGEX, IDENTIFIER_MAX_LENGTH } = require('./schema');
 const { createDefaultRegistry } = require('./registry');
-const { validateProcedure } = require('./validator');
+const { validateProcedure, findMissingSmelting } = require('./validator');
 const { saveProcedure, loadProcedure, listProcedures } = require('./store');
 const {
   stripVersionSuffix,
@@ -51,7 +51,7 @@ function generateUniqueProcedureId(baseId, existingIds = []) {
   let counter = 1;
   while (counter < 10000) {
     const suffix = `_exp_${counter}`;
-    const prefixMaxLen = 64 - suffix.length;
+    const prefixMaxLen = IDENTIFIER_MAX_LENGTH - suffix.length;
     const candidate = `${cleanBase.slice(0, prefixMaxLen)}${suffix}`;
     if (!taken.has(candidate) && IDENTIFIER_REGEX.test(candidate)) {
       return candidate;
@@ -60,7 +60,7 @@ function generateUniqueProcedureId(baseId, existingIds = []) {
   }
 
   const timestampSuffix = `_${Date.now().toString(36)}`;
-  return `${cleanBase.slice(0, 64 - timestampSuffix.length)}${timestampSuffix}`;
+  return `${cleanBase.slice(0, IDENTIFIER_MAX_LENGTH - timestampSuffix.length)}${timestampSuffix}`;
 }
 
 /**
@@ -392,6 +392,8 @@ class ProcedureMemory {
   constructor(options = {}) {
     this.storageDir = options.storageDir || null;
     this.procedures = new Map();
+    // Stored procedures that can never work: kept on disk, never offered (id -> reason)
+    this.setAside = new Map();
   }
 
   /**
@@ -615,11 +617,20 @@ class ProcedureMemory {
       return 0;
     }
 
+    let loadedCount = 0;
+    this.setAside.clear();
     for (const proc of listResult.data.procedures) {
+      const metal = findMissingSmelting(proc);
+      if (metal) {
+        this.setAside.set(proc.id, `uses raw ${metal} without smelting it`);
+        console.warn(`[PROCEDURE] '${proc.id}' set aside: it uses raw ${metal} without smelting it. Its file is kept.`);
+        continue;
+      }
       this.register(proc, { allowOverwriteValidated: true });
+      loadedCount += 1;
     }
 
-    return listResult.data.procedures.length;
+    return loadedCount;
   }
 }
 

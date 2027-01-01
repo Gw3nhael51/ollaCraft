@@ -2,7 +2,9 @@ const CURRENT_DSL_VERSION = 1;
 
 const ALLOWED_STATUSES = Object.freeze(['experimental', 'validated', 'deprecated']);
 
-const IDENTIFIER_REGEX = /^[a-z0-9_-]{1,64}$/;
+// Single source for the length of an identifier: the model output and the target cleanup rely on it too
+const IDENTIFIER_MAX_LENGTH = 64;
+const IDENTIFIER_REGEX = new RegExp(`^[a-z0-9_-]{1,${IDENTIFIER_MAX_LENGTH}}$`);
 
 const DYNAMIC_REF_REGEX = /^\$(steps\.[a-zA-Z0-9_-]+(\.[a-zA-Z0-9_.-]+)*|parameters\.[a-zA-Z0-9_-]+)$/;
 
@@ -269,6 +271,7 @@ module.exports = {
   CURRENT_DSL_VERSION,
   ALLOWED_STATUSES,
   IDENTIFIER_REGEX,
+  IDENTIFIER_MAX_LENGTH,
   DYNAMIC_REF_REGEX,
   isDynamicReference,
   parseDynamicReference,

@@ -1,6 +1,6 @@
 const { ProcedureMemory } = require('../procedures/memory');
 const { DEFAULT_STORAGE_DIR } = require('../procedures/store');
-const { ObjectiveGenerationTracker } = require('../procedures/matcher');
+const { ObjectiveGenerationTracker, ProcedureFailureLog } = require('../procedures/matcher');
 
 /**
  * Define shared global state for the autonomous agent
@@ -60,6 +60,7 @@ module.exports = {
   managerSubGoal: null,
   procedureMemory: new ProcedureMemory({ storageDir: DEFAULT_STORAGE_DIR }),
   generationTracker: new ObjectiveGenerationTracker(),
+  procedureFailures: new ProcedureFailureLog(),
   isManagerThinking: false,
   cyclesSinceLastManager: 0,
   activeActionId: 0,

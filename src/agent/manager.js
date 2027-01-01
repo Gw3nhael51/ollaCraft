@@ -10,6 +10,7 @@ const { resolveGoalPlan } = require('../minecraft/knowledge');
 const { evaluateObjectiveCoverage, ObjectiveGenerationTracker } = require('../procedures/matcher');
 const { generateProcedure } = require('../procedures/generator');
 const { registerExperimentalProcedure } = require('../procedures/memory');
+const { IDENTIFIER_MAX_LENGTH } = require('../procedures/schema');
 const { getDeterministicDecision } = require('./planner');
 const { formatBlockedActions, isActionBlocked, buildRemedyDecision } = require('./recovery');
 const { getWaypoint, formatWaypoints } = require('../core/progress');
@@ -88,7 +89,7 @@ function cleanTargetIdentifier(rawTarget) {
   const match = /^[a-z0-9_-]+/i.exec(trimmed);
   if (!match) return 'none';
   const candidate = match[0].toLowerCase();
-  if (candidate.length > 64) return 'none';
+  if (candidate.length > IDENTIFIER_MAX_LENGTH) return 'none';
 
   const activeMemory = state.procedureMemory || defaultProcedureMemory;
   if (activeMemory?.get?.(candidate)) return candidate;
@@ -495,7 +496,7 @@ async function tryAssignProceduralGoal(bot, memory, objective, deps = {}) {
   const tracker = state.generationTracker || new ObjectiveGenerationTracker();
   if (!state.generationTracker) state.generationTracker = tracker;
 
-  const coverage = evaluateObjectiveCoverage(memory, objective, tracker);
+  const coverage = evaluateObjectiveCoverage(memory, objective, tracker, { failureLog: state.procedureFailures });
   const lastActionFailedOnProc = Boolean(
     state.lastActionResult?.success === false &&
     state.lastActionResult.action === 'procedure' &&

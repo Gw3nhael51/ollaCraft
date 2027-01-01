@@ -1,5 +1,6 @@
 const config = require('../infrastructure/config');
 const state = require('../core/state');
+const { IDENTIFIER_MAX_LENGTH } = require('../procedures/schema');
 
 // The reasoning text is length-bounded by the schema itself: an unbounded "thought" used to hit the token
 // cap mid-sentence, cutting the JSON before its action and closing brace
@@ -14,7 +15,7 @@ const PLAYER_JSON_SCHEMA = {
       type: 'string',
       enum: Array.from(config.VALID_ACTIONS)
     },
-    target: { type: 'string', maxLength: 32 },
+    target: { type: 'string', maxLength: IDENTIFIER_MAX_LENGTH },
     qty: { type: 'integer', minimum: 1, maximum: 64 }
   },
   required: ['thought', 'action', 'target']
@@ -29,7 +30,7 @@ const MANAGER_JSON_SCHEMA = {
       type: 'string',
       enum: Array.from(config.VALID_ACTIONS)
     },
-    suggestedTarget: { type: 'string', maxLength: 32 }
+    suggestedTarget: { type: 'string', maxLength: IDENTIFIER_MAX_LENGTH }
   },
   required: ['thought', 'directive', 'suggestedAction', 'suggestedTarget']
 };

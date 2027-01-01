@@ -520,6 +520,33 @@ function validateConditions(conditions, kind, declaredParameters, stepIndexMap, 
   });
 }
 
+// Recipes that need the ingots of each metal
+const INGOT_RECIPES = {
+  iron: /^iron_|^(bucket|shield|shears|flint_and_steel|hopper|minecart|compass|crossbow|blast_furnace|anvil)$/,
+  gold: /^gold(en)?_|^clock$/,
+  copper: /^copper_|^(lightning_rod|spyglass|brush)$/
+};
+
+/**
+ * Detect a procedure that starts from raw ore and crafts without ever getting the ingots
+ * @param {object} procedure Procedure to inspect
+ * @returns {string|null} Metal left unsmelted, or null when the procedure is consistent
+ */
+function findMissingSmelting(procedure) {
+  const steps = Array.isArray(procedure?.steps) ? procedure.steps : [];
+  const recipes = steps.filter(step => step?.action === 'craft_recipe').map(step => String(step.parameters?.recipe || ''));
+  const preconditions = Array.isArray(procedure.preconditions) ? procedure.preconditions : [];
+  const text = JSON.stringify([procedure.id, procedure.name, procedure.description, preconditions, steps]).toLowerCase();
+  return Object.keys(INGOT_RECIPES).find(metal => {
+    if (!recipes.some(recipe => INGOT_RECIPES[metal].test(recipe))) return false;
+    if (!new RegExp(`raw[_ -]${metal}|${metal}[_ -]ore`).test(text)) return false;
+    const ingot = `${metal}_ingot`;
+    const isProvided = preconditions.some(pre => (pre?.item || pre?.itemName) === ingot) ||
+      steps.some(step => step?.action === 'withdraw_item' && step.parameters?.itemName === ingot);
+    return !isProvided;
+  }) || null;
+}
+
 /**
  * Validate semantic integrity, registry actions, types, references, and static feasibility of a procedure
  * @param {object} procedure Procedure definition to validate
@@ -606,6 +633,16 @@ function validateProcedure(procedure, actionRegistry, options = {}) {
     stepIndexMap.set(step.id, index);
     stepMap.set(step.id, step);
   });
+
+  const rawMetal = findMissingSmelting(procedure);
+  if (rawMetal) {
+    errors.push(createValidationError(
+      'MISSING_SMELTING_STEP',
+      `Procedure starts from raw ${rawMetal} but never smelts it: withdraw '${rawMetal}_ingot' from a furnace or require it as a precondition`,
+      null,
+      'steps'
+    ));
+  }
 
   const preconditionedItems = new Set();
   if (Array.isArray(procedure.preconditions)) {
@@ -911,5 +948,6 @@ module.exports = {
   createValidationError,
   createValidationWarning,
   extractDynamicReferences,
+  findMissingSmelting,
   validateProcedure
 };

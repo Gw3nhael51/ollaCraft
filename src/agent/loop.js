@@ -173,6 +173,12 @@ function recordActionResult(bot, decision, executionResult, source = 'llm') {
     state.actionHistory.shift();
   }
   recordOutcome(bot, state, decision, executionResult);
+  if (decision.action === 'procedure') {
+    // The model may garble the name: the procedure the Manager assigned is charged for the failure too
+    for (const id of new Set([decision.target, state.managerSubGoal?.procedureId])) {
+      state.procedureFailures?.record(id, executionResult.success);
+    }
+  }
 
   if (state.metrics) {
     if (source === 'llm') state.metrics.llmDecisions += 1;

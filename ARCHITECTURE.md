@@ -217,7 +217,7 @@ ollaCraft/
 │   │   ├── schema.js                # Declarative JSON DSL schema and dynamic reference resolver
 │   │   ├── registry.js              # Whitelisted action catalog and parameter contracts
 │   │   ├── validator.js             # Static & semantic validator (types, causal graph, preconditions)
-│   │   ├── matcher.js               # Uncovered objective detector and anti-loop tracker
+│   │   ├── matcher.js               # Uncovered objective detector, anti-loop tracker and failed procedure log
 │   │   ├── generator.js             # Ollama DSL procedure generator with bounded retries
 │   │   ├── runner.js                # Supervised experimental & validated procedure runner
 │   │   ├── evaluator.js             # Independent objective, postcondition & contradiction evaluator

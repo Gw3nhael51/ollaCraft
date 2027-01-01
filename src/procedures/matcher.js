@@ -203,12 +203,50 @@ class ObjectiveGenerationTracker {
 }
 
 /**
+ * Remember the procedures that cannot be found or keep failing, so they are not assigned over and over
+ */
+class ProcedureFailureLog {
+  /**
+   * Initialize an empty failure log
+   */
+  constructor() {
+    this.failures = new Map();
+  }
+
+  /**
+   * Record the outcome of a procedure
+   * @param {string} id Procedure identifier
+   * @param {boolean} success Whether it succeeded
+   * @param {number} [now=Date.now()] Reference timestamp
+   */
+  record(id, success, now = Date.now()) {
+    if (!id || id === 'none') return;
+    if (success) this.failures.delete(id);
+    else this.failures.set(id, { count: (this.failures.get(id)?.count || 0) + 1, at: now });
+  }
+
+  /**
+   * Tell whether a procedure failed too often recently
+   * @param {string} id Procedure identifier
+   * @param {number} [now=Date.now()] Reference timestamp
+   * @returns {boolean} True if it must not be assigned for now
+   */
+  isExcluded(id, now = Date.now()) {
+    const entry = this.failures.get(id);
+    if (!entry || entry.count < config.PROCEDURE_FAILURES.limit) return false;
+    // One more chance after the delay: the count stays at the limit, so a single new failure excludes it again
+    return now - entry.at < config.PROCEDURE_FAILURES.exclusionMs;
+  }
+}
+
+/**
  * Evaluate objective coverage against procedure memory and generation tracker
  * @param {object} memory ProcedureMemory instance
  * @param {string} objective Target objective identifier
  * @param {ObjectiveGenerationTracker} tracker Active generation tracker instance
  * @param {object} [options={}] Additional evaluation options
  * @param {boolean} [options.allowExperimentalReuse=true] Whether an existing experimental procedure should be reused
+ * @param {ProcedureFailureLog|null} [options.failureLog=null] Procedures to leave out after repeated failures
  * @returns {{
  *   objective: string,
  *   status: 'validated_available'|'experimental_available'|'eligible_for_generation'|'attempts_exhausted'|'in_cooldown'|'trivial_objective'|'invalid_objective',
@@ -251,7 +289,7 @@ function evaluateObjectiveCoverage(memory, objective, tracker, options = {}) {
   if (memory && typeof memory.getAll === 'function') {
     const all = memory.getAll();
     const matching = all.filter(proc => {
-      if (!proc || proc.status === 'deprecated') return false;
+      if (!proc || proc.status === 'deprecated' || options.failureLog?.isExcluded(proc.id)) return false;
       const tags = Array.isArray(proc.metadata?.tags) ? proc.metadata.tags.map(t => String(t).toLowerCase()) : [];
       const id = String(proc.id || '').toLowerCase();
       const name = String(proc.name || '').toLowerCase();
@@ -353,5 +391,6 @@ module.exports = {
   NATIVE_SKILL_OBJECTIVES,
   isComplexObjective,
   ObjectiveGenerationTracker,
+  ProcedureFailureLog,
   evaluateObjectiveCoverage
 };
