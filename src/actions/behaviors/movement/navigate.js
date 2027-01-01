@@ -5,10 +5,11 @@ const config = require('../../../infrastructure/config');
 const { getBestToolForBlock, isWoodLog, isPlanks, hasToolType, countItem } = require('../../../perception/inventory');
 const { isBadBlock, hasTerrainAbove, isBelowSurface, estimateSurfaceY, rememberLava, getKnownLava, forgetLava } = require('../../../perception/environment');
 const { markLavaClusterBad, fillBucketFromSource, emptyLavaBucketSafely } = require('../world/portal');
+const { digWithTimeout } = require('../blocks/placement');
 const { getOreDepthHint } = require('../../../minecraft/knowledge');
 const { escapeWater, isInLiquid, isLavaBlock } = require('./water');
 const { CARDINALS, PROTECTED_BLOCKS, isLiquidBehind, getFeetCell, isPocketed, isPerched, describeSurroundings } = require('./pocket');
-const { isDiggableObstacle, digWithTimeout, findAndDigEscapeRoute, climbOutOfHole, climbDown, tryPillarUp } = require('./holeEscape');
+const { isDiggableObstacle, findAndDigEscapeRoute, climbOutOfHole, climbDown, tryPillarUp } = require('./holeEscape');
 
 // Exploration hints naming creatures that only live on the surface (trees are recognized separately)
 const SURFACE_TARGETS = new Set(['sheep', 'chicken', 'cow', 'pig', 'spider', 'enderman', 'wool', 'feather', 'string', 'sapling', 'apple']);

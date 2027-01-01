@@ -217,6 +217,9 @@ function scanEnvironment(bot, radius, oreRadius = 16) {
   return blocks;
 }
 
+// Terrain description of a bot that nothing holds back
+const CLEAR_TERRAIN = 'Terrain libre.';
+
 /**
  * Analyze immediate obstacles around the bot to detect whether it is trapped in a hole
  * @param {object} bot Mineflayer bot instance
@@ -267,7 +270,20 @@ function checkTerrainSituation(bot) {
     return "Dans un puits profond de 1x1. Action recommandée : unstuck.";
   }
 
-  return "Terrain libre.";
+  return CLEAR_TERRAIN;
+}
+
+/**
+ * Read the terrain situation without ever throwing on partial world data
+ * @param {object} bot Mineflayer bot instance
+ * @returns {string} Terrain description
+ */
+function readTerrain(bot) {
+  try {
+    return checkTerrainSituation(bot);
+  } catch {
+    return CLEAR_TERRAIN;
+  }
 }
 
 // Natural terrain forming a cave or mine ceiling. Leaves, logs and buildings stand on the surface and never count
@@ -414,7 +430,9 @@ function scanExposedOres(bot, radius = 16) {
 
 module.exports = {
   scanEnvironment,
+  CLEAR_TERRAIN,
   checkTerrainSituation,
+  readTerrain,
   scanNearbyEntities,
   getCurrentBiome,
   scanExposedOres,

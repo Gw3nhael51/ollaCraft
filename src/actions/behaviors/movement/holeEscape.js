@@ -2,6 +2,7 @@ const { Vec3 } = require('vec3');
 const { goals } = require('mineflayer-pathfinder');
 const config = require('../../../infrastructure/config');
 const { getBestToolForBlock, isWoodLog, hasToolType } = require('../../../perception/inventory');
+const { digWithTimeout } = require('../blocks/placement');
 const {
   CARDINALS, LIQUID_BLOCKS, PASSABLE_BLOCKS, PROTECTED_BLOCKS,
   isSolidBlock, isLiquidBehind, hasSafeGround, isInsidePortalFrame, getFeetCell, isPocketed, isPerched
@@ -56,28 +57,6 @@ function isDiggableObstacle(block, bot = null) {
     return estimateDigMs(bot, block) <= limitMs;
   }
   return false;
-}
-
-/**
- * Dig a block with a bounded safety timeout so bare-handed stone digging does not stall unstuck
- * @param {object} bot Mineflayer bot instance
- * @param {object} block Block to dig
- * @param {number} [timeoutMs=8000] Maximum dig duration in milliseconds
- * @returns {Promise<void>}
- */
-async function digWithTimeout(bot, block, timeoutMs = 8000) {
-  let timer = null;
-  try {
-    const timeoutPromise = new Promise((_, reject) => {
-      timer = setTimeout(() => {
-        bot.stopDigging?.();
-        reject(new Error("Unstuck dig timeout"));
-      }, timeoutMs);
-    });
-    await Promise.race([bot.dig(block), timeoutPromise]);
-  } finally {
-    if (timer) clearTimeout(timer);
-  }
 }
 
 /**
@@ -363,7 +342,6 @@ async function tryPillarUp(bot, timeoutMs = 24000, targetY = SURFACE_PILLAR_Y) {
 
 module.exports = {
   isDiggableObstacle,
-  digWithTimeout,
   findAndDigEscapeRoute,
   climbOutOfHole,
   climbDown,

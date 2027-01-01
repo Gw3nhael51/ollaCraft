@@ -1,6 +1,6 @@
 const config = require('../infrastructure/config');
 const invUtils = require('../perception/inventory');
-const { checkTerrainSituation, isBadBlock, isBlockSubmerged, isInFloodedZone, isBelowSurface } = require('../perception/environment');
+const { CLEAR_TERRAIN, readTerrain, isBadBlock, isBlockSubmerged, isInFloodedZone, isBelowSurface } = require('../perception/environment');
 const { resolveGoalPlan } = require('../minecraft/knowledge');
 const { getBlockNamesForTarget, canHarvestBlock } = require('../minecraft/wikiData');
 const { getDimension, getWaypoint, saveWaypoint, horizontalDistanceTo, isInsideProtectedSpawn } = require('../core/progress');
@@ -11,7 +11,6 @@ const { findImportantDrop } = require('../actions/behaviors/items/pickup');
 // Returned by a stage rule to hand the decision over to the Manager rules or the LLM
 const DEFER = Symbol('defer');
 
-const CLEAR_TERRAIN = 'Terrain libre.';
 const LIQUID_TARGETS = new Set(['water', 'lava']);
 // Objectives that are plain crafts and can be completed in any dimension
 const CRAFT_ANYWHERE_OBJECTIVES = new Set(['blaze_powder', 'ender_eye']);
@@ -44,19 +43,6 @@ function makeDecision(action, target, qty, thought) {
     qty: Math.max(1, Math.min(64, Math.round(qty) || 1)),
     source: 'plan'
   };
-}
-
-/**
- * Read the terrain situation without ever throwing on partial world data
- * @param {object} bot Mineflayer bot instance
- * @returns {string} Terrain description
- */
-function readTerrain(bot) {
-  try {
-    return checkTerrainSituation(bot);
-  } catch {
-    return CLEAR_TERRAIN;
-  }
 }
 
 /**

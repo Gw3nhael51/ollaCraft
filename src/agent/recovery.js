@@ -1,5 +1,5 @@
 const invUtils = require('../perception/inventory');
-const { checkTerrainSituation } = require('../perception/environment');
+const { CLEAR_TERRAIN, readTerrain } = require('../perception/environment');
 const { getDimension, listWaypoints, horizontalDistanceTo } = require('../core/progress');
 
 // A failed (action, target) pair stays in memory this long at most
@@ -333,19 +333,6 @@ function detectStuck(bot, state) {
 }
 
 /**
- * Read the terrain situation without ever throwing on partial world data
- * @param {object} bot Mineflayer bot instance
- * @returns {string} Terrain description
- */
-function readTerrain(bot) {
-  try {
-    return checkTerrainSituation(bot);
-  } catch {
-    return 'Terrain libre.';
-  }
-}
-
-/**
  * Pick a known waypoint far enough to be worth walking back to
  * @param {object} bot Mineflayer bot instance
  * @param {object} state Global bot state
@@ -373,7 +360,7 @@ function buildRecoveryPlan(bot, state, reason) {
   const terrain = readTerrain(bot);
   const candidates = [];
 
-  if (terrain !== 'Terrain libre.' || bot?.entity?.isInWater) {
+  if (terrain !== CLEAR_TERRAIN || bot?.entity?.isInWater) {
     candidates.push({ action: 'unstuck', target: 'none' });
   }
   if (recovery.level >= 2) {

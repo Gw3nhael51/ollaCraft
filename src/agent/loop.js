@@ -1,7 +1,7 @@
 const state = require('../core/state');
 const config = require('../infrastructure/config');
 const { syncObjective, findNearbyCraftingTable } = require('../perception/inventory');
-const { scanEnvironment, checkTerrainSituation } = require('../perception/environment');
+const { scanEnvironment, CLEAR_TERRAIN, checkTerrainSituation } = require('../perception/environment');
 const { buildReactPrompt } = require('./prompt');
 const { askOllama } = require('./ollama');
 const { dispatchSkill } = require('../actions/dispatcher');
@@ -72,7 +72,7 @@ async function recoverFromActionTimeout(bot) {
   resetBotInteractions(bot);
 
   const terrainBefore = checkTerrainSituation(bot);
-  if (terrainBefore !== 'Terrain libre.') {
+  if (terrainBefore !== CLEAR_TERRAIN) {
     try {
       console.log("[SAFETY] Executing emergency unstuck procedure...");
       await skillUnstuck(bot);
@@ -82,7 +82,7 @@ async function recoverFromActionTimeout(bot) {
   }
 
   const terrainAfter = checkTerrainSituation(bot);
-  const message = terrainAfter === 'Terrain libre.'
+  const message = terrainAfter === CLEAR_TERRAIN
     ? "Action timed out; interactions reset and terrain is clear (do not call unstuck)."
     : "Action timed out after maximum safety limit. Emergency unstuck executed.";
 

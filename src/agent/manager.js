@@ -1,7 +1,7 @@
 const config = require('../infrastructure/config');
 const state = require('../core/state');
 const invUtils = require('../perception/inventory');
-const { scanNearbyEntities, checkTerrainSituation, isBadBlock } = require('../perception/environment');
+const { scanNearbyEntities, CLEAR_TERRAIN, checkTerrainSituation, isBadBlock } = require('../perception/environment');
 const { askOllama } = require('./ollama');
 const { defaultProcedureMemory, defaultActionRegistry } = require('../actions/dispatcher');
 const { getMcData, getBlockNamesForTarget } = require('../minecraft/wikiData');
@@ -384,7 +384,7 @@ function sanitizeManagerOutput(bot, rawDecision) {
     action = 'explore';
     target = 'none';
     directive = "Point de repère inconnu : explore les environs.";
-  } else if (action === 'unstuck' && checkTerrainSituation(bot) === 'Terrain libre.') {
+  } else if (action === 'unstuck' && checkTerrainSituation(bot) === CLEAR_TERRAIN) {
     action = 'explore';
     target = 'none';
     directive = "Terrain déjà libre : explore les environs pour trouver une ressource accessible.";
