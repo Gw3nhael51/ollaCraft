@@ -2343,6 +2343,12 @@ test('strikeTargetStep blocks incoming projectiles and ranged approach, but neve
   await strikeTargetStep(bot, cow, cowShield);
   assert.equal(cowShield.active, false);
   assert.equal(activateCalls, 1);
+
+  // Mineflayer never fills the health of a mob: after a strike the shield goes back up as long as it is there
+  const zombie = { id: 93, name: 'zombie', isValid: true, height: 1.95, position: new Vec3(2, 64, 0) };
+  const zombieShield = { active: false, approachSteps: 0 };
+  await strikeTargetStep(bot, zombie, zombieShield);
+  assert.equal(zombieShield.active, true);
 });
 
 test('skillFight locates and engages an Enderman up to 32 blocks (matching planner detection)', async () => {

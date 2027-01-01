@@ -431,7 +431,7 @@ async function strikeTargetStep(bot, targetEntity, shieldState = null) {
     lowerShield(bot, shieldState);
     await bot.lookAt(targetEntity.position.offset(0, targetHeight, 0));
     bot.attack(targetEntity);
-    if (canBlock && targetEntity.isValid && targetEntity.health > 0) {
+    if (canBlock && targetEntity.isValid) {
       raiseShield(bot, shieldState);
     }
     await bot.waitForTicks(12);
