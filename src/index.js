@@ -21,6 +21,7 @@ const {
 } = require('./core/progress');
 const { saveRegisteredPortalCoords, loadRegisteredPortalCoords, executeFallbackPortalTeleport } = require('./actions/behaviors/world/portal');
 const { parseCoordinatesTarget } = require('./actions/behaviors/movement/waypoint');
+const { attachPathDiagnostics } = require('./actions/behaviors/movement/pathDiagnostics');
 
 const bot = mineflayer.createBot(config.BOT_CONFIG);
 // Every bot.chat() goes through a rate limiter: the server kicks bots that talk too fast
@@ -264,6 +265,7 @@ bot.once('spawn', () => {
   bot.pathfinder.setMovements(defaultMove);
   bot.pathfinder.bestHarvestTool = (block) => getBestToolForBlock(bot, block);
   applyDimensionMovements(getDimension(bot));
+  attachPathDiagnostics(bot);
 
   // Keep bot at surface if falling into water. Suspended while the water escape swims a route of its own:
   // holding jump there would pin the bot against the ceiling of a flooded cave instead of letting it dive out

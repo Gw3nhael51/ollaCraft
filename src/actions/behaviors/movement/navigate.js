@@ -7,6 +7,8 @@ const { isBadBlock, hasTerrainAbove, isBelowSurface, estimateSurfaceY, rememberL
 const { markLavaClusterBad, fillBucketFromSource, emptyLavaBucketSafely } = require('../world/portal');
 const { getOreDepthHint } = require('../../../minecraft/knowledge');
 const { escapeWater, isInLiquid, isLavaBlock } = require('./water');
+const { CARDINALS, PROTECTED_BLOCKS, isLiquidBehind, getFeetCell, isPocketed, isPerched, describeSurroundings } = require('./pocket');
+const { isDiggableObstacle, digWithTimeout, findAndDigEscapeRoute, climbOutOfHole, climbDown, tryPillarUp } = require('./holeEscape');
 
 // Exploration hints naming creatures that only live on the surface (trees are recognized separately)
 const SURFACE_TARGETS = new Set(['sheep', 'chicken', 'cow', 'pig', 'spider', 'enderman', 'wool', 'feather', 'string', 'sapling', 'apple']);
@@ -16,8 +18,8 @@ const SURFACE_CLIMB_LEG_MAX_MS = 16000;
 // Shortest time worth starting a climbing leg with: digging a single stair step already takes a few seconds
 const MIN_CLIMB_LEG_MS = 5000;
 
-// Longest time worth spending on one block while digging a way out of a hole
-const UNSTUCK_DIG_LIMIT_MS = 7000;
+// Time kept for the whole escape, below the 60 s allowed to the unstuck action
+const UNSTUCK_BUDGET_MS = 50000;
 
 const DEEP_CAVE_DIGGABLE_BLOCKS = new Set([
   'deepslate', 'cobbled_deepslate', 'tuff', 'granite', 'diorite', 'andesite', 'netherrack', 'blackstone', 'basalt'
@@ -25,94 +27,6 @@ const DEEP_CAVE_DIGGABLE_BLOCKS = new Set([
 const DRY_GROUND_BLOCKS = new Set([
   ...config.VALID_GROUND_BLOCKS, 'obsidian', 'cobbled_deepslate', 'tuff', 'granite', 'diorite', 'andesite', 'netherrack', 'blackstone', 'basalt'
 ]);
-
-/**
- * Check whether an adjacent block can be dug quickly during an unstuck maneuver
- * @param {object|null} block Candidate block
- * @param {object|null} [bot=null] Mineflayer bot instance; when given, the real dig time with the carried tools decides
- * @returns {boolean} True if block can be broken to escape
- */
-function isDiggableObstacle(block, bot = null) {
-  if (!block?.name) return false;
-  if (config.SOFT_BLOCKS.has(block.name)) return true;
-  if (block.name.endsWith('_leaves') || isWoodLog(block.name)) return true;
-
-  // With a pickaxe in the pocket, deepslate, andesite or ore walls are no obstacle either
-  if (bot && typeof bot.digTime === 'function' && block.boundingBox === 'block' && block.diggable !== false) {
-    try {
-      return bot.digTime(block) <= UNSTUCK_DIG_LIMIT_MS;
-    } catch {
-      return false;
-    }
-  }
-  return false;
-}
-
-/**
- * Dig a block with a bounded safety timeout so bare-handed stone digging does not stall unstuck
- * @param {object} bot Mineflayer bot instance
- * @param {object} block Block to dig
- * @param {number} [timeoutMs=8000] Maximum dig duration in milliseconds
- * @returns {Promise<void>}
- */
-async function digWithTimeout(bot, block, timeoutMs = 8000) {
-  let timer = null;
-  try {
-    const timeoutPromise = new Promise((_, reject) => {
-      timer = setTimeout(() => {
-        bot.stopDigging?.();
-        reject(new Error("Unstuck dig timeout"));
-      }, timeoutMs);
-    });
-    await Promise.race([bot.dig(block), timeoutPromise]);
-  } finally {
-    if (timer) clearTimeout(timer);
-  }
-}
-
-/**
- * Attempt to dig an escape tunnel through one of the cardinal walls
- * @param {object} bot Mineflayer bot instance
- * @param {Array<object>} cardinals Cardinal direction list
- * @param {number} index Tested direction index
- * @returns {Promise<boolean>} True if an escape path was successfully dug
- */
-async function findAndDigEscapeRoute(bot, cardinals, index) {
-  if (index >= cardinals.length) return false;
-
-  const dir = cardinals[index];
-  const sideEyeBlock = bot.blockAt(bot.entity.position.plus(dir).offset(0, 1, 0));
-  const sideFeetBlock = bot.blockAt(bot.entity.position.plus(dir));
-
-  if (isDiggableObstacle(sideEyeBlock, bot)) {
-    console.log(`[UNSTUCK] Passable wall found in direction (${dir.x}, ${dir.y}, ${dir.z}) : ${sideEyeBlock.name}. Digging escape path...`);
-    const digTimeoutMs = hasToolType(bot, '_pickaxe') ? 8000 : 18000;
-    try {
-      const eyeTool = getBestToolForBlock(bot, sideEyeBlock);
-      if (eyeTool) await bot.equip(eyeTool, 'hand').catch(() => {});
-      await digWithTimeout(bot, sideEyeBlock, digTimeoutMs);
-
-      if (isDiggableObstacle(sideFeetBlock, bot)) {
-        const feetTool = getBestToolForBlock(bot, sideFeetBlock);
-        if (feetTool) await bot.equip(feetTool, 'hand').catch(() => {});
-        await digWithTimeout(bot, sideFeetBlock, digTimeoutMs);
-      }
-
-      const targetPos = bot.entity.position.plus(dir);
-      const { GoalNear } = goals;
-      // Abort navigation if unstuck movement exceeds safety timeout
-      const escapeGoto = bot.pathfinder.goto(new GoalNear(targetPos.x, targetPos.y, targetPos.z, 1));
-      const escapeTimeout = new Promise((_, reject) => setTimeout(() => reject(new Error("Timeout navigation unstuck")), 6000));
-      await Promise.race([escapeGoto, escapeTimeout]);
-      console.log("[UNSTUCK] Successfully escaped!");
-      return true;
-    } catch (err) {
-      console.warn("[UNSTUCK] Escape digging failure :", err.message);
-    }
-  }
-
-  return findAndDigEscapeRoute(bot, cardinals, index + 1);
-}
 
 /**
  * Find the nearest walkable dry ground block with clear air above
@@ -199,10 +113,12 @@ function isActuallyInLava(bot) {
 /**
  * Attempt to extricate bot from holes, water or obstacles by breaking ceiling or swimming
  * @param {object} bot Mineflayer bot instance
+ * @param {string} [method='none'] Single way out to try ('dig' or 'pillar'); anything else tries them all
  * @returns {Promise<{ success: boolean, message: string }>} Result of unstuck procedure
  */
-async function skillUnstuck(bot) {
-  console.log("[UNSTUCK] Launching unstuck procedure.");
+async function skillUnstuck(bot, method = 'none') {
+  console.log(`[UNSTUCK] Launching unstuck procedure${method === 'dig' || method === 'pillar' ? ` (${method})` : ''}.`);
+  const deadlineMs = Date.now() + UNSTUCK_BUDGET_MS;
   bot.clearControlStates();
 
   // Handle lava escape separately before falling back to water swimming
@@ -241,9 +157,21 @@ async function skillUnstuck(bot) {
 
   const startY = bot.entity.position.y;
 
+  // On a pillar or a tree top the way out is down: jumping forward or stacking blocks would only make it worse
+  if (isPerched(bot)) {
+    console.log("[UNSTUCK] Perched above a drop: coming down...");
+    const descended = await climbDown(bot, deadlineMs);
+    return descended
+      ? { success: true, message: `Came down to walkable ground (now at Y:${Math.round(bot.entity.position.y)}).` }
+      : { success: false, message: "Perched above a drop with no safe way down here." };
+  }
+
   // Check and break ceiling if solid block obstructs above
   const headBlock = bot.blockAt(bot.entity.position.offset(0, 2, 0));
-  if (headBlock && headBlock.name !== 'air' && headBlock.name !== 'cave_air') {
+  const keepsCeiling = PROTECTED_BLOCKS.has(headBlock?.name) || isLiquidBehind(bot, getFeetCell(bot).offset(0, 2, 0));
+  if (keepsCeiling) {
+    console.log(`[UNSTUCK] Ceiling left untouched (${headBlock?.name}): breaking it would be unsafe.`);
+  } else if (headBlock && headBlock.name !== 'air' && headBlock.name !== 'cave_air') {
     console.log(`[UNSTUCK] Obstacle detected above head : ${headBlock.name}. Breaking it.`);
     try {
       const tool = getBestToolForBlock(bot, headBlock);
@@ -262,51 +190,29 @@ async function skillUnstuck(bot) {
     bot.setControlState('forward', false);
   }
 
-  const cardinals = [
-    new Vec3(1, 0, 0), new Vec3(-1, 0, 0),
-    new Vec3(0, 0, 1), new Vec3(0, 0, -1)
-  ];
+  // Shut in, even at the surface: stacking blocks under the feet leads out whatever the walls are made of
+  if (method !== 'dig' && isPocketed(bot)) {
+    console.log("[UNSTUCK] Shut in: stacking blocks to climb out...");
+    await tryPillarUp(bot, Math.min(20000, deadlineMs - Date.now()), startY);
+    if (!isPocketed(bot)) {
+      return { success: true, message: `Pillared up out of the hole (now at Y:${Math.round(bot.entity.position.y)}).` };
+    }
+  }
 
-  console.log("[UNSTUCK] Searching for an escape opening in adjacent walls...");
-  const escaped = await findAndDigEscapeRoute(bot, cardinals, 0);
-  if (escaped) {
-    return { success: true, message: "Dug exit route through wall to escape hole." };
+  if (method !== 'pillar') {
+    console.log("[UNSTUCK] Searching for an escape opening in adjacent walls...");
+    if (await findAndDigEscapeRoute(bot, CARDINALS, deadlineMs - 12000)) {
+      return { success: true, message: "Dug exit route through wall to escape hole." };
+    }
   }
 
   // Last resort: let the pathfinder climb out, digging steps or stacking blocks under the bot as it sees fit
-  if (await climbOutOfHole(bot, startY)) {
+  if (await climbOutOfHole(bot, startY, Math.max(1000, Math.min(12000, deadlineMs - Date.now())))) {
     return { success: true, message: `Climbed out of the hole (now at Y:${Math.round(bot.entity.position.y)}).` };
   }
 
+  console.warn(`[UNSTUCK] No way out found: ${describeSurroundings(bot)}`);
   return { success: false, message: "Unable to dig an exit through immediate surrounding walls." };
-}
-
-/**
- * Climb a few blocks with the pathfinder, which digs steps or pillars up as needed
- * @param {object} bot Mineflayer bot instance
- * @param {number} startY Altitude the bot was stuck at
- * @param {number} [timeoutMs=12000] Maximum climb duration
- * @returns {Promise<boolean>} True if the bot ended at least two blocks higher
- */
-async function climbOutOfHole(bot, startY, timeoutMs = 12000) {
-  if (!goals.GoalY || typeof bot.pathfinder?.goto !== 'function') return false;
-  let navTimer = null;
-  let gotoPromise = null;
-  try {
-    gotoPromise = bot.pathfinder.goto(new goals.GoalY(Math.floor(startY) + 3));
-    const timeoutPromise = new Promise((_, reject) => {
-      navTimer = setTimeout(() => reject(new Error("Climb timeout")), timeoutMs);
-    });
-    await Promise.race([gotoPromise, timeoutPromise]);
-  } catch (err) {
-    console.warn('[UNSTUCK] Climbing out failed:', err.message);
-  } finally {
-    if (navTimer) clearTimeout(navTimer);
-    gotoPromise?.catch(() => {});
-    bot.pathfinder.setGoal?.(null);
-    bot.clearControlStates?.();
-  }
-  return bot.entity.position.y >= startY + 2;
 }
 
 const EXPLORE_WINDOW_SIZE = 6;
@@ -540,139 +446,6 @@ async function walkForwardBurst(bot, headingRad, ticks = 35) {
  */
 function hasSolidCeilingAbove(bot) {
   return hasTerrainAbove(bot, 20);
-}
-
-const PILLAR_SCAFFOLD_BLOCKS = [
-  'cobblestone', 'cobbled_deepslate', 'dirt', 'stone', 'andesite', 'diorite', 'granite', 'tuff', 'netherrack', 'deepslate'
-];
-const NON_SOLID_PILLAR_BLOCKS = new Set([
-  'air', 'cave_air', 'void_air', 'short_grass', 'tall_grass', 'grass', 'fern', 'torch', 'wall_torch', 'snow'
-]);
-const PILLAR_HAZARD_BLOCKS = new Set([
-  'lava', 'flowing_lava', 'water', 'flowing_water', 'bedrock', 'obsidian'
-]);
-
-/**
- * Find the highest-priority solid scaffold item carried in inventory for vertical pillaring
- * @param {object} bot Mineflayer bot instance
- * @returns {object|null} Matching inventory item or null
- */
-function findPillarScaffoldItem(bot) {
-  const items = typeof bot.inventory?.items === 'function' ? bot.inventory.items() : [];
-  for (const name of PILLAR_SCAFFOLD_BLOCKS) {
-    const match = items.find(i => i.name === name);
-    if (match) return match;
-  }
-  return null;
-}
-
-/**
- * Recursively dig one block overhead and jump-place a scaffold block beneath feet until deadline or surface
- * @param {object} bot Mineflayer bot instance
- * @param {number} startY Initial floored Y altitude before pillaring
- * @param {number} deadlineMs Epoch deadline timestamp in milliseconds
- * @param {number} sameYRetries Consecutive retries at the same altitude (for falling blocks)
- * @returns {Promise<boolean>} True if net positive vertical gain was achieved
- */
-async function pillarUpRecursive(bot, startY, deadlineMs, sameYRetries) {
-  if (Date.now() >= deadlineMs || bot.entity.position.y >= 64 || bot.entity.isInWater || sameYRetries >= 3) {
-    return Math.floor(bot.entity.position.y) > startY;
-  }
-
-  const scaffoldItem = findPillarScaffoldItem(bot);
-  if (!scaffoldItem) return Math.floor(bot.entity.position.y) > startY;
-
-  const feetPos = bot.entity.position.floored
-    ? bot.entity.position.floored()
-    : new Vec3(Math.floor(bot.entity.position.x), Math.floor(bot.entity.position.y), Math.floor(bot.entity.position.z));
-
-  const headAbove = bot.blockAt(feetPos.offset(0, 2, 0));
-  const aboveHeadAbove = bot.blockAt(feetPos.offset(0, 3, 0));
-  if ((headAbove && PILLAR_HAZARD_BLOCKS.has(headAbove.name)) || (aboveHeadAbove && PILLAR_HAZARD_BLOCKS.has(aboveHeadAbove.name))) {
-    return Math.floor(bot.entity.position.y) > startY;
-  }
-
-  if (headAbove && !NON_SOLID_PILLAR_BLOCKS.has(headAbove.name)) {
-    const tool = getBestToolForBlock(bot, headAbove);
-    const digMs = typeof headAbove.digTime === 'function'
-      ? headAbove.digTime(tool?.type ?? null, false, false, false, [], {})
-      : (hasToolType(bot, '_pickaxe') ? 2000 : 8000);
-    if (!Number.isFinite(digMs) || Date.now() + digMs > deadlineMs + 4000) {
-      return Math.floor(bot.entity.position.y) > startY;
-    }
-    if (tool && typeof bot.equip === 'function') {
-      await bot.equip(tool, 'hand').catch(() => {});
-    }
-    try {
-      await digWithTimeout(bot, headAbove, Math.max(8000, Math.ceil(digMs) + 4000));
-    } catch {
-      return Math.floor(bot.entity.position.y) > startY;
-    }
-    await bot.waitForTicks(2);
-    const afterDig = bot.blockAt(feetPos.offset(0, 2, 0));
-    if (afterDig && !NON_SOLID_PILLAR_BLOCKS.has(afterDig.name)) {
-      return pillarUpRecursive(bot, startY, deadlineMs, sameYRetries + 1);
-    }
-  }
-
-  const belowBlock = bot.blockAt(feetPos.offset(0, -1, 0));
-  if (!belowBlock || NON_SOLID_PILLAR_BLOCKS.has(belowBlock.name)) {
-    return Math.floor(bot.entity.position.y) > startY;
-  }
-
-  const dx = (feetPos.x + 0.5) - bot.entity.position.x;
-  const dz = (feetPos.z + 0.5) - bot.entity.position.z;
-  if (Math.hypot(dx, dz) > 0.18 && typeof bot.lookAt === 'function') {
-    await bot.lookAt(new Vec3(feetPos.x + 0.5, bot.entity.position.y + 1.6, feetPos.z + 0.5), true).catch(() => {});
-    bot.setControlState('forward', true);
-    await bot.waitForTicks(2);
-    bot.clearControlStates?.();
-  }
-
-  const belowPos = belowBlock.position || feetPos.offset(0, -1, 0);
-  if (typeof bot.equip === 'function') {
-    await bot.equip(scaffoldItem, 'hand').catch(() => {});
-  }
-  if (typeof bot.lookAt === 'function') {
-    await bot.lookAt(belowPos.offset(0.5, 1, 0.5), true).catch(() => {});
-  }
-  bot.setControlState('jump', true);
-  await bot.waitForTicks(4);
-  await bot.placeBlock(belowBlock, new Vec3(0, 1, 0)).catch(() => {});
-  bot.setControlState('jump', false);
-  await bot.waitForTicks(5);
-
-  const newY = Math.floor(bot.entity.position.y);
-  if (newY <= feetPos.y) return newY > startY;
-  return pillarUpRecursive(bot, startY, deadlineMs, 0);
-}
-
-/**
- * Climb vertically using 1x1 pillaring when underground pathfinding stalls or no pickaxe is carried
- * @param {object} bot Mineflayer bot instance
- * @param {number} [timeoutMs=24000] Maximum pillaring budget in milliseconds
- * @returns {Promise<boolean>} True if bot gained at least 1 block of altitude
- */
-async function tryPillarUp(bot, timeoutMs = 24000) {
-  if (
-    !bot.entity?.position ||
-    bot.entity.isInWater ||
-    typeof bot.blockAt !== 'function' ||
-    typeof bot.dig !== 'function' ||
-    typeof bot.placeBlock !== 'function' ||
-    typeof bot.waitForTicks !== 'function' ||
-    typeof bot.setControlState !== 'function'
-  ) {
-    return false;
-  }
-  const startY = Math.floor(bot.entity.position.y);
-  bot.pathfinder?.setGoal?.(null);
-  bot.clearControlStates?.();
-  try {
-    return await pillarUpRecursive(bot, startY, Date.now() + timeoutMs, 0);
-  } finally {
-    bot.clearControlStates?.();
-  }
 }
 
 /**

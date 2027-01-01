@@ -232,7 +232,7 @@ async function dispatchSkill(bot, state, action, target, qty, options = {}) {
     await collectDeployedTableIfAny(bot, state);
   }
 
-  if (action === 'unstuck') return skillUnstuck(bot);
+  if (action === 'unstuck') return skillUnstuck(bot, target);
   if (action === 'explore') return skillExplore(bot, state, target);
   if (action === 'wiki') return skillWiki(bot, target);
   if (action === 'mine' && state?.currentObjective === 'nether_portal' && typeof target === 'string' && LAVA_MINE_TARGETS.has(target.toLowerCase().trim())) {
